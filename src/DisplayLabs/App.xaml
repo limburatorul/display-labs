@@ -1,0 +1,38 @@
+<Application x:Class="DisplayLabs.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             ShutdownMode="OnExplicitShutdown">
+    <!-- Base controls from WPF's built-in Fluent theme, with the accent the other Protagonist Labs apps use. -->
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="pack://application:,,,/PresentationFramework.Fluent;component/Themes/Fluent.Light.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+            <Color x:Key="SystemAccentColor">#0068D9</Color>
+            <Color x:Key="SystemAccentColorLight1">#1A7BE6</Color>
+            <Color x:Key="SystemAccentColorLight2">#4D9BF0</Color>
+            <Color x:Key="SystemAccentColorDark1">#0058B8</Color>
+            <SolidColorBrush x:Key="AccentFillColorDefaultBrush" Color="#0068D9" />
+            <SolidColorBrush x:Key="AccentFillColorSecondaryBrush" Color="#E60068D9" />
+            <SolidColorBrush x:Key="AccentFillColorTertiaryBrush" Color="#CC0068D9" />
+            <!-- WPF SystemColors accent keys (.NET 9+), which Fluent reads from Windows otherwise. -->
+            <Color x:Key="{x:Static SystemColors.AccentColorKey}">#0068D9</Color>
+            <SolidColorBrush x:Key="{x:Static SystemColors.AccentColorBrushKey}" Color="#0068D9" />
+            <Color x:Key="{x:Static SystemColors.AccentColorLight1Key}">#1A7BE6</Color>
+            <SolidColorBrush x:Key="{x:Static SystemColors.AccentColorLight1BrushKey}" Color="#1A7BE6" />
+            <Color x:Key="{x:Static SystemColors.AccentColorLight2Key}">#4D9BF0</Color>
+            <SolidColorBrush x:Key="{x:Static SystemColors.AccentColorLight2BrushKey}" Color="#4D9BF0" />
+            <Color x:Key="{x:Static SystemColors.AccentColorDark1Key}">#0058B8</Color>
+            <SolidColorBrush x:Key="{x:Static SystemColors.AccentColorDark1BrushKey}" Color="#0058B8" />
+            <SolidColorBrush x:Key="CheckBoxCheckBackgroundFillChecked" Color="#0068D9" />
+            <SolidColorBrush x:Key="CheckBoxCheckBackgroundStrokeChecked" Color="#0068D9" />
+
+            <SolidColorBrush x:Key="Text2" Color="#99000000" />
+            <SolidColorBrush x:Key="Hairline" Color="#1A000000" />
+            <SolidColorBrush x:Key="Success" Color="#1A7F37" />
+            <SolidColorBrush x:Key="Amber" Color="#C77700" />
+            <SolidColorBrush x:Key="Accent" Color="#0068D9" />
+            <SolidColorBrush x:Key="Danger" Color="#D70015" />
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

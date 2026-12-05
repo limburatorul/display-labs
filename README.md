@@ -1,0 +1,47 @@
+# Display Labs
+
+Two tools for Windows PCs with more than one monitor:
+
+- **Windows put back.** A game in full screen that lowers the resolution makes Windows push every window
+  around, often onto the other monitor. Display Labs remembers, every second, where each window is, and when
+  the game ends and the resolution comes back it puts every window back: same monitor, same size, maximized
+  or not. Its window shows what it remembered and what it did with each window.
+- **Wallpapers that line up (Spanwyse).** Wallpapers laid out in real millimetres, so a picture lines up
+  across monitors of different sizes, resolutions and orientations. Spanwyse was its own app until version
+  1.2; it is developed here now, in `src/Spanwyse`, with its whole history.
+
+Free, MIT, Windows 10 and 11. No account and no telemetry.
+
+## How the windows are put back
+
+- While the displays are as they normally are, Display Labs reads every window that has a taskbar button:
+  its normal rectangle, whether it is maximized or minimized, and where it actually is.
+- Windows moves windows during the resolution change itself, before any program hears of it, so the
+  positions to put back are the last ones read before the displays changed. Display Labs stops reading as
+  soon as the monitors differ from the normal ones.
+- When the displays are back to normal it waits two seconds for Windows to finish its own shuffling, puts
+  each window back without bringing it to the front, and checks again a moment later.
+- A program running as administrator can only be moved by a program running as administrator: Display Labs
+  says when that kept a window from moving.
+- It has to be running when the game starts: leave **Start with Windows** on.
+
+## Files
+
+| Path | Role |
+|---|---|
+| `src/DisplayLabs` | the windows app (C#, WPF, .NET 10) |
+| `src/Spanwyse` | the wallpapers app (Python, Tkinter + Pillow); see its own README |
+| `tests/DisplayLabs.Check` | end-to-end check: really drops the main display to 1920 × 1080 for a few seconds and checks the windows come back |
+| `assets/make-icon.ps1` | draws `displaylabs.ico` |
+| `packaging` | Inno Setup script and `build-release.ps1`, which builds both apps and the installer |
+
+## Building
+
+.NET 10 SDK, Python 3.11+ with `pip install pillow pyinstaller`, and Inno Setup 6.
+
+```
+dotnet run --project tests\DisplayLabs.Check
+packaging\build-release.ps1
+```
+
+The installer lands in `publish\`.
