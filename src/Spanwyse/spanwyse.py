@@ -36,7 +36,7 @@ import threading
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps, ImageStat, ImageTk
 
-VERSION = '1.2.1'
+VERSION = '1.3.0'
 FROZEN = getattr(sys, 'frozen', False)
 
 
@@ -1379,6 +1379,7 @@ class App:
         self.smooth = tk.BooleanVar(value=saved.get('smooth', True))
         self.stop_we = tk.BooleanVar(value=saved.get('stop_we', True))
         self.auto_update = tk.BooleanVar(value=saved.get('updates', True))
+        self.moved_told = cfg.get('moved_told', False)  # the one-time note that Spanwyse moved into Display Labs
         self.lock = tk.BooleanVar(value=saved.get('lock', False))
         self.fetching = set()  # daily wallpapers whose picture is being downloaded
         self.loupe = tk.BooleanVar(value=False)
@@ -1429,6 +1430,8 @@ class App:
             except OSError:
                 pass
             root.after(15000, self.check_updates)
+            if not (BUNDLED or STORE or self.moved_told):
+                root.after(4000, self.tell_moved)
         root.after(5000, self.check_daily)
 
     # --- layout ---
@@ -1740,6 +1743,21 @@ class App:
         m.tk_popup(pt.x, pt.y)
 
     # --- updates ---
+    def tell_moved(self):
+        """1.3.0 is the last Spanwyse on its own: say once, with the window up even if it started in the tray, that
+        new versions come with Display Labs. Its settings folder stays the same, so nothing is lost by moving."""
+        self.moved_told = True
+        self.store()
+        self.show()
+        if messagebox.askyesno(
+                'Spanwyse is now part of Display Labs',
+                'Spanwyse is developed inside Display Labs now, a free app that also puts your windows back where they '
+                'were after a full-screen game changes the resolution.\n\n'
+                'This copy keeps working, but it gets no more updates. Install Display Labs and Spanwyse comes with '
+                'it, with your wallpapers and settings where they are; then this file can go.\n\n'
+                'Open the Display Labs page?', parent=self.root):
+            os.startfile('https://protagonistlabs.app/displaylabs/')
+
     def check_updates(self, manual=False):
         """In a thread: the network must not hold up the window. The automatic check stays quiet when there is
         nothing new or it couldn't check, and runs again in six hours; a click always answers."""
@@ -2099,7 +2117,7 @@ class App:
                                unit=self.rot_unit.get()),
                    grid=dict(step=self.grid_step.get(), snap=self.grid_snap.get()),
                    options=dict(smooth=self.smooth.get(), stop_we=self.stop_we.get(), updates=self.auto_update.get(),
-                                lock=self.lock.get()))
+                                lock=self.lock.get()), moved_told=self.moved_told)
         json.dump(cfg, open(CONFIG, 'w', encoding='utf-8'), indent=2, ensure_ascii=False)
 
     def set_thumb(self, p, layers):
