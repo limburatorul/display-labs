@@ -36,8 +36,23 @@ import threading
 
 from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, ImageOps, ImageStat, ImageTk
 
-VERSION = '1.2.0'
+VERSION = '1.2.1'
 FROZEN = getattr(sys, 'frozen', False)
+
+
+def _packaged():
+    """True in the Microsoft Store build (an MSIX package): the Store updates it, and only Windows can start it at
+    sign-in (its StartupTask), so the in-place update and the Run key are not used there."""
+    try:
+        import ctypes
+        length = ctypes.c_uint32(0)
+        # APPMODEL_ERROR_NO_PACKAGE (15700) outside a package; ERROR_INSUFFICIENT_BUFFER (122) inside one.
+        return ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(length), None) != 15700
+    except Exception:
+        return False
+
+
+STORE = _packaged()
 # Next to the .exe when packaged (PyInstaller unpacks __file__ into a temp folder).
 HERE = os.path.dirname(sys.executable if FROZEN else os.path.abspath(__file__))
 RES = getattr(sys, '_MEIPASS', HERE)  # bundled read-only files (the icon)
@@ -1734,6 +1749,10 @@ class App:
             if manual:
                 self.status['text'] = 'Running from source: update with git pull. The exe updates itself.'
             return
+        if STORE:
+            if manual:
+                self.status['text'] = 'The Microsoft Store keeps this copy of Spanwyse up to date.'
+            return
         if self.update_waiting or self.update_job:
             if manual and self.update_waiting:
                 self.status['text'] = f'Spanwyse {self.update_waiting} is ready: tray menu › Restart to update.'
@@ -1797,6 +1816,11 @@ class App:
         return f'"{pyw if os.path.exists(pyw) else sys.executable}" "{os.path.abspath(__file__)}" --tray'
 
     def set_autostart(self):
+        if STORE:
+            # A Store package starts at sign-in through its StartupTask, which only Windows can switch on.
+            if self.autostart.get():
+                os.startfile('ms-settings:startupapps')
+            return
         key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE)
         if not self.autostart.get():
             if self.autostart_cmd() is not None:
