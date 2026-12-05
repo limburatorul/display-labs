@@ -55,6 +55,8 @@ def _packaged():
 STORE = _packaged()
 # Next to the .exe when packaged (PyInstaller unpacks __file__ into a temp folder).
 HERE = os.path.dirname(sys.executable if FROZEN else os.path.abspath(__file__))
+# Installed as part of Display Labs, whose installer brings new versions: the in-place update is not used there.
+BUNDLED = FROZEN and os.path.exists(os.path.join(HERE, 'DisplayLabs.exe'))
 RES = getattr(sys, '_MEIPASS', HERE)  # bundled read-only files (the icon)
 # Settings and generated images live beside the other Protagonist Labs apps' (before 1.2 they sat next to
 # the exe; move_old_data() brings them over). apps\ holds a card per app, so the apps can find each other.
@@ -1752,6 +1754,10 @@ class App:
         if STORE:
             if manual:
                 self.status['text'] = 'The Microsoft Store keeps this copy of Spanwyse up to date.'
+            return
+        if BUNDLED:
+            if manual:
+                self.status['text'] = 'Spanwyse comes with Display Labs: new versions arrive with its installer.'
             return
         if self.update_waiting or self.update_job:
             if manual and self.update_waiting:
