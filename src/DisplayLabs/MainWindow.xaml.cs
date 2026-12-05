@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Win32;
 
 namespace DisplayLabs;
@@ -14,8 +15,12 @@ public partial class MainWindow : Window
     const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run", RunName = "Display Labs";
 
     readonly Keeper keeper = new();
+    readonly Settings settings = Settings.Load();
     readonly System.Windows.Forms.NotifyIcon tray;
     readonly List<string> log = [];
+    // The app lives in the tray for days: a check soon after start, then every six hours, as Spanwyse did.
+    readonly DispatcherTimer updateTimer = new() { Interval = TimeSpan.FromHours(6) };
+    Updater.Release? available;
     bool exiting, toldAboutTray;
 
     public MainWindow()
@@ -43,6 +48,65 @@ public partial class MainWindow : Window
         keeper.Restored += summary => { if (!IsVisible) tray.ShowBalloonTip(5000, "Display Labs", summary, System.Windows.Forms.ToolTipIcon.Info); };
         keeper.Start();
         Refresh();
+
+        VersionText.Text = $"Display Labs {Updater.Current}";
+        AutoUpdate.IsChecked = settings.CheckForUpdates;
+        updateTimer.Tick += async (_, _) =>
+        {
+            updateTimer.Interval = TimeSpan.FromHours(6);
+            if (settings.CheckForUpdates && available is null) await CheckForUpdates(manual: false);
+        };
+        updateTimer.Interval = TimeSpan.FromSeconds(10);
+        updateTimer.Start();
+    }
+
+    // ===== Updates =====
+
+    async Task CheckForUpdates(bool manual)
+    {
+        try { available = await Updater.Check(); }
+        catch (Exception ex) when (Updater.Failed(ex))
+        {
+            // The automatic check stays quiet and tries again in six hours; a click always answers.
+            if (manual) Log("Couldn't check for updates: no connection, or GitHub is busy. Try again later.");
+            return;
+        }
+        if (available is null)
+        {
+            if (manual) Log($"Display Labs {Updater.Current} is the latest version.");
+            return;
+        }
+        string what = available.Notes.Split('\n', 2)[0].Trim();
+        Log($"Display Labs {available.Version} is available{(what.Length > 0 ? $": {what}" : ".")}");
+        UpdateButton.Content = $"Update to {available.Version}";
+        UpdateButton.Visibility = Visibility.Visible;
+        if (!IsVisible) tray.ShowBalloonTip(5000, $"Display Labs {available.Version} is available", "Open Display Labs and click Update.", System.Windows.Forms.ToolTipIcon.Info);
+    }
+
+    async void CheckNow_Click(object sender, RoutedEventArgs e) => await CheckForUpdates(manual: true);
+
+    void AutoUpdate_Click(object sender, RoutedEventArgs e)
+    {
+        settings.CheckForUpdates = AutoUpdate.IsChecked == true;
+        settings.Save();
+    }
+
+    async void Update_Click(object sender, RoutedEventArgs e)
+    {
+        if (available is null) return;
+        UpdateButton.IsEnabled = false;
+        try
+        {
+            string installer = await Updater.Download(available, new Progress<double>(p => UpdateButton.Content = $"Downloading… {p:P0}"));
+            Log($"Installing Display Labs {available.Version}. Windows asks for permission; Display Labs starts again by itself.");
+            Updater.Install(installer);   // Setup stops this copy and starts the new one
+        }
+        catch (Exception ex) when (Updater.Failed(ex) || ex is Win32Exception)
+        {
+            Log($"The update didn't download or start: {ex.Message}");
+            UpdateButton.Content = $"Update to {available.Version}";
+            UpdateButton.IsEnabled = true;
+        }
     }
 
     void Refresh()

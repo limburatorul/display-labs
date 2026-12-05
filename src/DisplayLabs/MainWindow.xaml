@@ -12,6 +12,7 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
         <DockPanel Grid.Row="0" Margin="0,0,0,14">
@@ -103,7 +104,17 @@
 
         <DockPanel Grid.Row="5">
             <Button x:Name="RestoreButton" DockPanel.Dock="Right" Style="{StaticResource AccentButtonStyle}" Content="Put windows back now" Click="Restore_Click" />
-            <CheckBox x:Name="StartWithWindows" Content="Start with Windows" VerticalAlignment="Center" Click="StartWithWindows_Click" />
+            <Button x:Name="UpdateButton" DockPanel.Dock="Right" Margin="0,0,8,0" Visibility="Collapsed" Click="Update_Click" />
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <CheckBox x:Name="StartWithWindows" Content="Start with Windows" Click="StartWithWindows_Click" />
+                <CheckBox x:Name="AutoUpdate" Content="Check for updates" Margin="16,0,0,0" Click="AutoUpdate_Click"
+                          ToolTip="At start and every six hours, Display Labs asks GitHub whether there is a newer version. Turn it off and nothing contacts GitHub." />
+            </StackPanel>
         </DockPanel>
+
+        <TextBlock Grid.Row="6" Margin="2,10,0,0" FontSize="12" Foreground="{StaticResource Text2}">
+            <Run x:Name="VersionText" /> · free and open source (MIT) ·
+            <Hyperlink Click="CheckNow_Click">check for updates now</Hyperlink>
+        </TextBlock>
     </Grid>
 </Window>

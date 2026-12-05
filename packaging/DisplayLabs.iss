@@ -78,6 +78,9 @@ Root: HKCU; Subkey: "{#RunKey}"; ValueType: string; ValueName: "{#AppName}"; Val
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent runasoriginaluser
+; An update from inside the app is silent: start the new version again, as the user and not elevated (through
+; explorer.exe, because runasoriginaluser alone only works when Setup asked for UAC itself).
+Filename: "{win}\explorer.exe"; Parameters: """{app}\{#AppExe}"""; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [Code]
 { Files a running program holds open cannot be replaced: stop both first (they may be in the tray). }

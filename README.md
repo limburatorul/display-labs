@@ -10,7 +10,11 @@ Two tools for Windows PCs with more than one monitor:
   across monitors of different sizes, resolutions and orientations. Spanwyse was its own app until version
   1.2; it is developed here now, in `src/Spanwyse`, with its whole history.
 
-Free, MIT, Windows 10 and 11. No account and no telemetry.
+Free, MIT, Windows 10 and 11. No account and no telemetry. Over the network Display Labs only asks GitHub
+whether there is a newer version, 10 seconds after start and every six hours; untick *Check for updates* to stop
+it. A new version is offered, never installed unasked: **Update** downloads the installer from this repository's
+release, checks it against the size and SHA-256 GitHub publishes, and runs it. Spanwyse inside Display Labs
+leaves its updates to Display Labs.
 
 ## How the windows are put back
 

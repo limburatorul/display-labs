@@ -3,13 +3,16 @@
 #
 #   packaging\build-release.ps1
 #
-# Display Labs' own check (tests\DisplayLabs.Check) is not run here: it really changes the screen resolution for a
-# few seconds. Run it by hand before a release:  dotnet run --project tests\DisplayLabs.Check
+# Display Labs' check runs here with --quick (the updater); its resolution test is not run here, because it really
+# changes the screen resolution for a few seconds. Run it by hand before a release:  dotnet run --project tests\DisplayLabs.Check
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $version = ([xml](Get-Content "$root\src\DisplayLabs\DisplayLabs.csproj")).Project.PropertyGroup.Version | Where-Object { $_ } | Select-Object -First 1
 if (-not $version) { throw 'No <Version> in DisplayLabs.csproj' }
 "Display Labs $version"
+
+dotnet run --project "$root\tests\DisplayLabs.Check" -- --quick | Select-Object -Last 1
+if ($LASTEXITCODE -ne 0) { throw 'the checks failed: nothing is built from a failing tree' }
 
 # Spanwyse: build.cmd runs its --test first and stops on a failure.
 # (2>&1 inside cmd: PyInstaller logs to stderr, which Windows PowerShell would take for an error.)

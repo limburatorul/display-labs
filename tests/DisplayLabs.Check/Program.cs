@@ -10,7 +10,35 @@ using Forms = System.Windows.Forms;
 //   dotnet run --project tests\DisplayLabs.Check
 //
 // It really changes the resolution for about five seconds, like a game starting and quitting.
+// First it checks how the updater reads GitHub's answer; --quick stops there (what build-release.ps1 runs).
 
+int failures = 0;
+
+// ===== Updater: which GitHub answers lead to running an installer =====
+string Answer(string tag = "v1.4.0", string name = "DisplayLabs-v1.4.0-setup.exe", string? url = null,
+              string digest = "sha256:65c670734aec88d42374b929e6b6007f93c8b0e298e7e85adb7caa5964e356d9") =>
+    System.Text.Json.JsonSerializer.Serialize(new
+    {
+        tag_name = tag, body = "Windows put back faster\nmore",
+        assets = new[] { new { name, size = 80_000_000, digest, browser_download_url = url ?? $"https://github.com/limburatorul/display-labs/releases/download/{tag}/{name}" } },
+    });
+bool Refused(string json) { try { Updater.Parse(json); return false; } catch (System.Text.Json.JsonException) { return true; } }
+
+var good = Updater.Parse(Answer());
+Check(good.Version == new Version(1, 4, 0) && good.Size == 80_000_000 && good.Sha256.Length == 64 && good.Notes.StartsWith("Windows put back"),
+    "a normal release is read: version, size, SHA-256, notes");
+Check(Refused(Answer(digest: "")), "no SHA-256 published: refused");
+Check(Refused(Answer(digest: "sha1:" + new string('a', 40))), "a SHA-256 that isn't one: refused");
+Check(Refused(Answer(url: "https://example.com/DisplayLabs-v1.4.0-setup.exe")), "an installer from anywhere but the repository's downloads: refused");
+Check(Refused(Answer(name: "DisplayLabs-v1.4.0-setup.exe.bat")), "no installer among the assets: refused");
+Check(Refused(Answer(tag: "latest")), "a tag that isn't a version: refused");
+if (args.Contains("--quick"))
+{
+    Console.WriteLine(failures == 0 ? "All good." : $"{failures} failed.");
+    return failures == 0 ? 0 : 1;
+}
+
+// ===== Windows put back after a resolution change =====
 Forms.Application.SetHighDpiMode(Forms.HighDpiMode.PerMonitorV2);
 Forms.Application.EnableVisualStyles();
 
@@ -22,7 +50,6 @@ var corner = new Forms.Form { Text = "Display Labs check: corner", StartPosition
     Bounds = new(main.Right - 1100, main.Bottom - 700, 1000, 600) };
 var big = new Forms.Form { Text = "Display Labs check: maximized", StartPosition = Forms.FormStartPosition.Manual,
     Bounds = new(main.Left + 100, main.Top + 100, 800, 600), WindowState = Forms.FormWindowState.Maximized };
-int failures = 0;
 
 corner.Shown += async (_, _) =>
 {
