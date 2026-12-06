@@ -274,8 +274,7 @@ public partial class WallpapersWindow : Window
 
     void DeletePreset()
     {
-        if (cur is null || MessageBox.Show(this, $"Delete “{cur.Name}”?\nThe image files stay on disk.", "Delete wallpaper",
-                                           MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        if (cur is null || MakeDialog("Delete wallpaper", $"Delete “{cur.Name}”? The image files stay on disk.", new FrameworkElement(), "Delete", "Cancel").ShowDialog() != true) return;
         var gone = cur;
         cur = null;
         layers = [];
@@ -468,10 +467,8 @@ public partial class WallpapersWindow : Window
         var choice = FillBox.SelectedItem as string;
         if (choice == Fills[2])
         {
-            using var d = new System.Windows.Forms.ColorDialog { FullOpen = true };
-            if (Fill.StartsWith('#')) { var (r, g, b) = Art.Hex(Fill); d.Color = System.Drawing.Color.FromArgb(r, g, b); }
-            if (d.ShowDialog() != System.Windows.Forms.DialogResult.OK) { SyncFill(); return; }
-            cur.Fill = $"#{d.Color.R:x2}{d.Color.G:x2}{d.Color.B:x2}";
+            if (PickColor(Fill.StartsWith('#') ? Fill : "#000000") is not { } color) { SyncFill(); return; }
+            cur.Fill = color;
         }
         else if (choice == Fills[1]) cur.Fill = "blur";
         else if (choice == Fills[0]) cur.Fill = null;
@@ -1329,6 +1326,51 @@ public partial class WallpapersWindow : Window
         return d.ShowDialog() == true ? box.Text.Trim() : null;
     }
 
+    static readonly string[] Swatches =
+    [
+        "#000000", "#1b1f24", "#3a3f47", "#6b7280", "#a3a9b3", "#d4d8de", "#f3f5f9", "#ffffff",
+        "#0b1f3a", "#0068d9", "#3d8bfd", "#0f766e", "#1a7f37", "#65a30d", "#c77700", "#d97706",
+        "#7f1d1d", "#d70015", "#d6248c", "#7c3aed", "#4c1d95", "#5b3a29", "#a16207", "#f5e6c8",
+    ];
+
+    static Color? ParseColor(string t) => Regex.IsMatch(t.Trim(), "^#[0-9a-fA-F]{6}$") ? (Color)ColorConverter.ConvertFromString(t.Trim()) : null;
+
+    /// <summary>The colour behind the images: a palette and a #rrggbb box, in the app's own style. Null if cancelled.</summary>
+    string? PickColor(string initial)
+    {
+        var hex = new TextBox { Text = initial, Width = 110, Margin = new Thickness(10, 0, 0, 0), VerticalContentAlignment = VerticalAlignment.Center };
+        AutomationPropertiesName(hex, "Colour as #rrggbb");
+        var sample = new Border { Width = 40, Height = 30, CornerRadius = new CornerRadius(6), BorderBrush = (Brush)FindResource("Hairline"), BorderThickness = new Thickness(1) };
+        var grid = new System.Windows.Controls.Primitives.UniformGrid { Columns = 8, Margin = new Thickness(0, 12, 0, 12) };
+        foreach (var s in Swatches)
+        {
+            var b = new Button
+            {
+                Width = 34, Height = 28, Margin = new Thickness(2), Padding = new Thickness(0), MinWidth = 0, ToolTip = s,
+                Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(s)), BorderBrush = (Brush)FindResource("Hairline"),
+            };
+            AutomationPropertiesName(b, s);
+            b.Click += (_, _) => hex.Text = s;
+            grid.Children.Add(b);
+        }
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        row.Children.Add(sample);
+        row.Children.Add(hex);
+        var body = new StackPanel();
+        body.Children.Add(grid);
+        body.Children.Add(row);
+        var d = MakeDialog("Color behind images", "Pick a colour, or type one as #rrggbb.", body, "OK", "Cancel");
+        void Show()
+        {
+            var c = ParseColor(hex.Text);
+            sample.Background = c is { } v ? new SolidColorBrush(v) : Brushes.Transparent;
+            ((Button)d.Tag).IsEnabled = c is not null;   // OK only for a real colour
+        }
+        hex.TextChanged += (_, _) => Show();
+        Show();
+        return d.ShowDialog() == true && ParseColor(hex.Text) is { } chosen ? $"#{chosen.R:x2}{chosen.G:x2}{chosen.B:x2}" : null;
+    }
+
     static void AutomationPropertiesName(DependencyObject o, string name) => System.Windows.Automation.AutomationProperties.SetName(o, name);
 
     Window MakeDialog(string title, string prompt, UIElement body, string yes, string no)
@@ -1350,6 +1392,7 @@ public partial class WallpapersWindow : Window
         stack.Children.Add(body);
         stack.Children.Add(buttons);
         d.Content = stack;
+        d.Tag = ok;
         return d;
     }
 }

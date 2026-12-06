@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Microsoft.Win32;
@@ -31,23 +32,17 @@ public partial class MainWindow : Window
         InitializeComponent();
         StartWithWindows.IsChecked = Registry.CurrentUser.OpenSubKey(RunKey)?.GetValue(RunName) is not null;
 
-        var menu = new System.Windows.Forms.ContextMenuStrip();
-        menu.Items.Add("Open Display Labs", null, (_, _) => ShowFromTray());
-        menu.Items.Add("Put windows back now", null, async (_, _) => { if (!keeper.Away && !keeper.Restoring) await keeper.Restore(); });
-        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-        menu.Items.Add("Wallpapers…", null, (_, _) => OpenWallpapers());
-        int wallpaperItems = menu.Items.Count;
-        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
-        menu.Items.Add("Exit", null, (_, _) => { exiting = true; Close(); });
-        menu.Opening += (_, _) => WallpaperMenu(menu, wallpaperItems);
         tray = new System.Windows.Forms.NotifyIcon
         {
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!),
             Text = "Display Labs",
-            ContextMenuStrip = menu,
             Visible = true,
         };
-        tray.MouseClick += (_, e) => { if (e.Button == System.Windows.Forms.MouseButtons.Left) ShowFromTray(); };
+        tray.MouseClick += (_, e) =>
+        {
+            if (e.Button == System.Windows.Forms.MouseButtons.Left) ShowFromTray();
+            else if (e.Button == System.Windows.Forms.MouseButtons.Right) ShowTrayMenu();
+        };
 
         keeper.Changed += Refresh;
         keeper.Logged += Log;
@@ -200,26 +195,44 @@ public partial class MainWindow : Window
         wallpapersWindow.Activate();
     }
 
-    /// <summary>The tray menu's wallpaper part, made fresh each time it opens: next / previous, the slideshow, and the wallpapers to pick.</summary>
-    void WallpaperMenu(System.Windows.Forms.ContextMenuStrip menu, int at)
+    /// <summary>
+    /// The notification area menu, in the app's own style (a WPF menu, not Windows' plain one), made fresh each time:
+    /// the wallpaper part shows next / previous, the slideshow and the wallpapers to pick.
+    /// </summary>
+    void ShowTrayMenu()
     {
-        while (menu.Items[at] is not System.Windows.Forms.ToolStripSeparator) menu.Items.RemoveAt(at);
-        var B = wallpapers.B;
-        if (B.Presets.Count == 0) return;
-        var add = new List<System.Windows.Forms.ToolStripItem>
+        var m = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
+        void Add(string header, Action does, string? keys = null, bool? check = null, bool bold = false)
         {
-            new System.Windows.Forms.ToolStripMenuItem("Next wallpaper", null, async (_, _) => await wallpapers.Step(1)) { ShortcutKeyDisplayString = "Ctrl+Alt+→" },
-            new System.Windows.Forms.ToolStripMenuItem("Previous wallpaper", null, async (_, _) => await wallpapers.Step(-1)) { ShortcutKeyDisplayString = "Ctrl+Alt+←" },
-            new System.Windows.Forms.ToolStripMenuItem("Slideshow", null, (_, _) => { B.Rotate.On = !B.Rotate.On; wallpapers.Save(); wallpapers.Schedule(); }) { Checked = B.Rotate.On },
-            new System.Windows.Forms.ToolStripSeparator(),
-        };
-        for (int i = 0; i < B.Presets.Count; i++)
-        {
-            int n = i;
-            add.Add(new System.Windows.Forms.ToolStripMenuItem(B.Presets[i].Name.Replace("&", "&&"), null, async (_, _) => await wallpapers.Go(n)) { Checked = B.Presets[i].Id == B.Applied });
+            var mi = new MenuItem { Header = header, InputGestureText = keys ?? "", IsChecked = check == true, FontWeight = bold ? FontWeights.SemiBold : FontWeights.Normal };
+            mi.Click += (_, _) => does();
+            m.Items.Add(mi);
         }
-        for (int i = add.Count - 1; i >= 0; i--) menu.Items.Insert(at, add[i]);
+        Add("Open Display Labs", ShowFromTray, bold: true);
+        Add("Put windows back now", async () => { if (!keeper.Away && !keeper.Restoring) await keeper.Restore(); });
+        m.Items.Add(new Separator());
+        Add("Wallpapers…", OpenWallpapers);
+        var B = wallpapers.B;
+        if (B.Presets.Count > 0)
+        {
+            Add("Next wallpaper", async () => await wallpapers.Step(1), "Ctrl+Alt+→");
+            Add("Previous wallpaper", async () => await wallpapers.Step(-1), "Ctrl+Alt+←");
+            Add("Slideshow", () => { B.Rotate.On = !B.Rotate.On; wallpapers.Save(); wallpapers.Schedule(); }, check: B.Rotate.On);
+            m.Items.Add(new Separator());
+            for (int i = 0; i < B.Presets.Count; i++)
+            {
+                int n = i;
+                Add(B.Presets[i].Name, async () => await wallpapers.Go(n), check: B.Presets[i].Id == B.Applied);
+            }
+        }
+        m.Items.Add(new Separator());
+        Add("Exit", () => { exiting = true; Close(); });
+        // A menu that belongs to no window in front never closes when clicked away from: put ours in front first.
+        SetForegroundWindow(new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle());
+        m.IsOpen = true;
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
 
     void StartWithWindows_Click(object sender, RoutedEventArgs e)
     {
