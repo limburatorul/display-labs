@@ -6,15 +6,17 @@ Two tools for Windows PCs with more than one monitor:
   around, often onto the other monitor. Display Labs remembers, every second, where each window is, and when
   the game ends and the resolution comes back it puts every window back: same monitor, same size, maximized
   or not. Its window shows what it remembered and what it did with each window.
-- **Wallpapers that line up (Spanwyse).** Wallpapers laid out in real millimetres, so a picture lines up
-  across monitors of different sizes, resolutions and orientations. Spanwyse was its own app until version
-  1.2; it is developed here now, in `src/Spanwyse`, with its whole history.
+- **Wallpapers that line up.** Wallpapers laid out in real millimetres, so a picture lines up across
+  monitors of different sizes, resolutions and orientations, with a slideshow, "show when" rules, a slow
+  drift, pictures of the day and Ctrl+Alt+← / → to switch. This was Spanwyse, its own app until 1.3; since
+  Display Labs 1.1 it is part of Display Labs (`src/DisplayLabs/Wallpapers`), and Spanwyse's wallpapers and
+  settings move over on the first start. Spanwyse's Python source is in this repository's history.
 
 Free, MIT, Windows 10 and 11. No account and no telemetry. Over the network Display Labs only asks GitHub
 whether there is a newer version, 10 seconds after start and every six hours; untick *Check for updates* to stop
 it. A new version is offered, never installed unasked: **Update** downloads the installer from this repository's
-release, checks it against the size and SHA-256 GitHub publishes, and runs it. Spanwyse inside Display Labs
-leaves its updates to Display Labs.
+release, checks it against the size and SHA-256 GitHub publishes, and runs it. Pictures of the day, when a wallpaper asks for
+them, come from Bing, Wallhaven or Wikimedia Commons.
 
 ## How the windows are put back
 
@@ -33,11 +35,10 @@ leaves its updates to Display Labs.
 
 | Path | Role |
 |---|---|
-| `src/DisplayLabs` | the windows app (C#, WPF, .NET 10) |
-| `src/Spanwyse` | the wallpapers app (Python, Tkinter + Pillow); see its own README |
-| `tests/DisplayLabs.Check` | end-to-end check: really drops the main display to 1920 × 1080 for a few seconds and checks the windows come back |
+| `src/DisplayLabs` | the app (C#, WPF, .NET 10); the wallpapers in `Wallpapers/` and `WallpapersWindow` |
+| `tests/DisplayLabs.Check` | the wallpapers' arithmetic and the updater (`--quick`), then an end-to-end check that really drops the main display to 1920 × 1080 for a few seconds and checks the windows come back |
 | `assets/make-icon.ps1` | draws `displaylabs.ico` |
-| `packaging` | Inno Setup script and `build-release.ps1`, which builds both apps and the installer |
+| `packaging` | Inno Setup script and `build-release.ps1`, which runs the checks and builds the installer |
 
 ## Building
 

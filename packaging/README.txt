@@ -12,7 +12,8 @@ Windows put back
    says when that kept a window from moving.
    To quit completely: right-click the icon in the notification area, then Exit.
 
-Wallpapers (Spanwyse)
-   "Wallpapers..." in Display Labs, or Spanwyse in the Start menu, opens Spanwyse: wallpapers laid out
-   in real millimetres, so a picture lines up across monitors of different sizes, resolutions and
-   orientations. Its settings stay in %APPDATA%\ProtagonistLabs\Spanwyse.
+Wallpapers
+   "Wallpapers..." in Display Labs (or in its notification area menu) opens the wallpaper editor:
+   wallpapers laid out in real millimetres, so a picture lines up across monitors of different sizes,
+   resolutions and orientations. Ctrl+Alt+Left / Right switch wallpapers anywhere. This was Spanwyse;
+   its wallpapers and settings move over by themselves to %APPDATA%\ProtagonistLabs\Display Labs\Wallpapers.

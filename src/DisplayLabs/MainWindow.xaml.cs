@@ -21,19 +21,24 @@ public partial class MainWindow : Window
     // The app lives in the tray for days: a check soon after start, then every six hours, as Spanwyse did.
     readonly DispatcherTimer updateTimer = new() { Interval = TimeSpan.FromHours(6) };
     Updater.Release? available;
+    readonly Wallpapers wallpapers;
+    WallpapersWindow? wallpapersWindow;
     bool exiting, toldAboutTray;
 
     public MainWindow()
     {
         InitializeComponent();
-        if (!File.Exists(Spanwyse)) WallpapersButton.Visibility = Visibility.Collapsed;   // a build without it (running from source)
         StartWithWindows.IsChecked = Registry.CurrentUser.OpenSubKey(RunKey)?.GetValue(RunName) is not null;
 
         var menu = new System.Windows.Forms.ContextMenuStrip();
         menu.Items.Add("Open Display Labs", null, (_, _) => ShowFromTray());
         menu.Items.Add("Put windows back now", null, async (_, _) => { if (!keeper.Away && !keeper.Restoring) await keeper.Restore(); });
         menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
+        menu.Items.Add("Wallpapers…", null, (_, _) => OpenWallpapers());
+        int wallpaperItems = menu.Items.Count;
+        menu.Items.Add(new System.Windows.Forms.ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => { exiting = true; Close(); });
+        menu.Opening += (_, _) => WallpaperMenu(menu, wallpaperItems);
         tray = new System.Windows.Forms.NotifyIcon
         {
             Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!),
@@ -48,6 +53,9 @@ public partial class MainWindow : Window
         keeper.Restored += summary => { if (!IsVisible) tray.ShowBalloonTip(5000, "Display Labs", summary, System.Windows.Forms.ToolTipIcon.Info); };
         keeper.Start();
         Refresh();
+
+        wallpapers = new Wallpapers();
+        wallpapers.Attach(new System.Windows.Interop.WindowInteropHelper(this).EnsureHandle());
 
         VersionText.Text = $"Display Labs {Updater.Current}";
         AutoUpdate.IsChecked = settings.CheckForUpdates;
@@ -166,9 +174,40 @@ public partial class MainWindow : Window
 
     void UseCurrent_Click(object sender, RoutedEventArgs e) => keeper.UseCurrentAsNormal();
 
-    static readonly string Spanwyse = Path.Combine(AppContext.BaseDirectory, "Spanwyse.exe");
+    void Wallpapers_Click(object sender, RoutedEventArgs e) => OpenWallpapers();
 
-    void Wallpapers_Click(object sender, RoutedEventArgs e) => Process.Start(new ProcessStartInfo(Spanwyse) { UseShellExecute = true });
+    void OpenWallpapers()
+    {
+        if (wallpapersWindow is null)
+        {
+            wallpapersWindow = new WallpapersWindow(wallpapers);
+            wallpapersWindow.Closed += (_, _) => wallpapersWindow = null;
+            wallpapersWindow.Show();
+        }
+        if (wallpapersWindow.WindowState == WindowState.Minimized) wallpapersWindow.WindowState = WindowState.Normal;
+        wallpapersWindow.Activate();
+    }
+
+    /// <summary>The tray menu's wallpaper part, made fresh each time it opens: next / previous, the slideshow, and the wallpapers to pick.</summary>
+    void WallpaperMenu(System.Windows.Forms.ContextMenuStrip menu, int at)
+    {
+        while (menu.Items[at] is not System.Windows.Forms.ToolStripSeparator) menu.Items.RemoveAt(at);
+        var B = wallpapers.B;
+        if (B.Presets.Count == 0) return;
+        var add = new List<System.Windows.Forms.ToolStripItem>
+        {
+            new System.Windows.Forms.ToolStripMenuItem("Next wallpaper", null, async (_, _) => await wallpapers.Step(1)) { ShortcutKeyDisplayString = "Ctrl+Alt+→" },
+            new System.Windows.Forms.ToolStripMenuItem("Previous wallpaper", null, async (_, _) => await wallpapers.Step(-1)) { ShortcutKeyDisplayString = "Ctrl+Alt+←" },
+            new System.Windows.Forms.ToolStripMenuItem("Slideshow", null, (_, _) => { B.Rotate.On = !B.Rotate.On; wallpapers.Save(); wallpapers.Schedule(); }) { Checked = B.Rotate.On },
+            new System.Windows.Forms.ToolStripSeparator(),
+        };
+        for (int i = 0; i < B.Presets.Count; i++)
+        {
+            int n = i;
+            add.Add(new System.Windows.Forms.ToolStripMenuItem(B.Presets[i].Name.Replace("&", "&&"), null, async (_, _) => await wallpapers.Go(n)) { Checked = B.Presets[i].Id == B.Applied });
+        }
+        for (int i = add.Count - 1; i >= 0; i--) menu.Items.Insert(at, add[i]);
+    }
 
     void StartWithWindows_Click(object sender, RoutedEventArgs e)
     {
@@ -195,6 +234,8 @@ public partial class MainWindow : Window
             toldAboutTray = true;
             return;
         }
+        wallpapersWindow?.Close();
+        wallpapers.Quit();
         tray.Dispose();   // otherwise its icon lingers in the notification area
         Application.Current.Shutdown();
     }

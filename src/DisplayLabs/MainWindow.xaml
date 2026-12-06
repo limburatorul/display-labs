@@ -16,10 +16,9 @@
         </Grid.RowDefinitions>
 
         <DockPanel Grid.Row="0" Margin="0,0,0,14">
-            <!-- Spanwyse, the wallpapers half of Display Labs, is its own program installed beside this one. -->
             <Button x:Name="WallpapersButton" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="12,2,0,0"
                     Content="Wallpapers…" Click="Wallpapers_Click"
-                    ToolTip="Opens Spanwyse: wallpapers that line up across monitors of different sizes" />
+                    ToolTip="Wallpapers that line up across monitors of different sizes" />
             <StackPanel>
                 <TextBlock Text="Display Labs" FontFamily="Segoe UI Variable Display, Segoe UI" FontSize="22" FontWeight="SemiBold" />
                 <TextBlock Foreground="{StaticResource Text2}" TextWrapping="Wrap" Margin="0,2,0,0"

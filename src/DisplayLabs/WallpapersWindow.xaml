@@ -1,0 +1,176 @@
+<Window x:Class="DisplayLabs.WallpapersWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:DisplayLabs"
+        Title="Wallpapers · Display Labs" Icon="displaylabs.ico" Width="1440" Height="880" MinWidth="1100" MinHeight="640"
+        WindowStartupLocation="CenterScreen" FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13"
+        Background="#F3F5F9" UseLayoutRounding="True" AllowDrop="True" Drop="Window_Drop" KeyDown="Window_KeyDown">
+    <Window.Resources>
+        <Style x:Key="Glyph" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Margin" Value="1,0" />
+        </Style>
+        <Style x:Key="Head" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{StaticResource Text2}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <DataTemplate x:Key="Thumbed">
+            <DockPanel Margin="0,3">
+                <Image Source="{Binding Thumb}" Width="132" Height="75" Stretch="Uniform" DockPanel.Dock="Left" Margin="0,0,10,0" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Line1}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Line2}" FontSize="12" Foreground="{StaticResource Text2}" TextWrapping="Wrap" />
+                </StackPanel>
+            </DockPanel>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="390" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- ===== Wallpapers, images, options ===== -->
+        <Grid Margin="16,14,8,12">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <DockPanel Grid.Row="0" Margin="2,0,0,6">
+                <TextBlock Text="WALLPAPERS" Style="{StaticResource Head}" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button Style="{StaticResource Glyph}" Content="&#xE710;" Click="New_Click" ToolTip="New wallpaper" AutomationProperties.Name="New wallpaper" />
+                    <Button Style="{StaticResource Glyph}" Content="&#xE8AC;" Click="Rename_Click" ToolTip="Rename (F2)" AutomationProperties.Name="Rename wallpaper" />
+                    <Button Style="{StaticResource Glyph}" Content="&#xE74D;" Click="Delete_Click" ToolTip="Delete (Del)" AutomationProperties.Name="Delete wallpaper" />
+                    <Button Style="{StaticResource Glyph}" Content="&#xE70E;" Click="Up_Click" ToolTip="Move up (Ctrl+↑)" AutomationProperties.Name="Move wallpaper up" />
+                    <Button Style="{StaticResource Glyph}" Content="&#xE70D;" Click="Down_Click" ToolTip="Move down (Ctrl+↓)" AutomationProperties.Name="Move wallpaper down" />
+                </StackPanel>
+            </DockPanel>
+            <Border Grid.Row="1" Background="White" CornerRadius="10" BorderBrush="{StaticResource Hairline}" BorderThickness="1" Padding="4">
+                <ListBox x:Name="PresetList" BorderThickness="0" Background="Transparent" SelectionMode="Extended"
+                         ItemTemplate="{StaticResource Thumbed}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch"
+                         AutomationProperties.Name="Wallpapers"
+                         ToolTip="Double-click or Enter applies · Ctrl/Shift+click to pick several · right-click: slideshow, start time, &quot;show when&quot; rules"
+                         SelectionChanged="PresetList_SelectionChanged" MouseDoubleClick="PresetList_MouseDoubleClick" KeyDown="PresetList_KeyDown"
+                         PreviewMouseRightButtonDown="PresetList_PreviewMouseRightButtonDown" ContextMenuOpening="PresetList_ContextMenuOpening">
+                    <ListBox.ContextMenu>
+                        <ContextMenu />
+                    </ListBox.ContextMenu>
+                </ListBox>
+            </Border>
+            <WrapPanel Grid.Row="2" Margin="2,10,0,14" ToolTip="Cycles the wallpapers marked ▶ (right-click › Add to slideshow; all of them if none is marked), in order or at random, or by time of day. Runs while Display Labs is open or in the notification area.">
+                <CheckBox x:Name="SlideshowOn" Content="Slideshow" VerticalAlignment="Center" Margin="0,0,10,0" Click="Slideshow_Changed" />
+                <ComboBox x:Name="SlideshowMode" Width="120" Margin="0,0,8,0" SelectionChanged="Slideshow_Changed" AutomationProperties.Name="Slideshow order" />
+                <TextBox x:Name="SlideshowEvery" Width="56" Margin="0,0,6,0" TextChanged="Slideshow_Changed" AutomationProperties.Name="Slideshow interval" />
+                <ComboBox x:Name="SlideshowUnit" Width="76" SelectionChanged="Slideshow_Changed" AutomationProperties.Name="Slideshow interval unit" />
+            </WrapPanel>
+
+            <Grid Grid.Row="3">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <DockPanel Margin="2,0,0,6">
+                    <TextBlock Text="IMAGES" Style="{StaticResource Head}" />
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource Glyph}" Content="&#xE710;" Click="AddImages_Click" ToolTip="Add images… (or drop files from Explorer)" AutomationProperties.Name="Add images" />
+                        <Button x:Name="WatchButton" Style="{StaticResource Glyph}" Content="&#xE8B7;" Click="Watch_Click" ToolTip="Watched folders: new images in them appear here by themselves" AutomationProperties.Name="Watched folders" />
+                        <Button x:Name="DailyButton" Style="{StaticResource Glyph}" Content="&#xE753;" Click="Daily_Click" ToolTip="Picture of the day from Bing, Wallhaven or Wikimedia Commons, fitted across your monitors and renewed every day" AutomationProperties.Name="Picture of the day" />
+                        <Button Style="{StaticResource Glyph}" Content="&#xE8E5;" Click="Place_Click" ToolTip="Place selected in the layout (2 selected = one per monitor)" AutomationProperties.Name="Place selected images" />
+                        <Button Style="{StaticResource Glyph}" Content="&#xE711;" Click="RemoveImages_Click" ToolTip="Remove from list (files stay on disk)" AutomationProperties.Name="Remove images from the list" />
+                    </StackPanel>
+                </DockPanel>
+                <Border Grid.Row="1" Background="White" CornerRadius="10" BorderBrush="{StaticResource Hairline}" BorderThickness="1" Padding="4">
+                    <ListBox x:Name="ImageList" BorderThickness="0" Background="Transparent" SelectionMode="Extended"
+                             ItemTemplate="{StaticResource Thumbed}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" HorizontalContentAlignment="Stretch"
+                             AutomationProperties.Name="Images"
+                             ToolTip="Drag onto a monitor to fill it · double-click to place · drop files from Explorer to add"
+                             MouseDoubleClick="ImageList_MouseDoubleClick" KeyDown="ImageList_KeyDown"
+                             PreviewMouseLeftButtonDown="ImageList_PreviewMouseLeftButtonDown" PreviewMouseMove="ImageList_PreviewMouseMove"
+                             PreviewMouseLeftButtonUp="ImageList_PreviewMouseLeftButtonUp" />
+                </Border>
+            </Grid>
+
+            <StackPanel Grid.Row="4" Margin="2,12,0,0">
+                <CheckBox x:Name="Smooth" Content="Smooth transitions" Click="Options_Click" />
+                <CheckBox x:Name="StopWe" Content="Stop Wallpaper Engine when applying" Margin="0,4,0,0" Click="Options_Click" />
+                <CheckBox x:Name="LockScreen" Content="Also set the lock screen" Margin="0,4,0,0" Click="Options_Click"
+                          ToolTip="Applying a wallpaper also makes the main monitor's part of it the Windows lock screen picture" />
+                <TextBlock Text="Ctrl+Alt+← / → anywhere: previous / next wallpaper" FontSize="12" Foreground="{StaticResource Text2}" Margin="0,8,0,0" />
+            </StackPanel>
+        </Grid>
+
+        <!-- ===== The layout ===== -->
+        <Grid Grid.Column="1" Margin="8,14,16,10">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <DockPanel Grid.Row="0" Margin="0,0,0,8">
+                <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+                    <Button x:Name="ExportButton" Content="Export ▾" Margin="0,0,6,0" Click="Export_Click" ToolTip="Save the whole desktop as one image, one image per monitor at its native resolution, or a template to paint on" />
+                    <Button Content="Preview" Margin="0,0,6,0" Click="Preview_Click" ToolTip="Show it on your monitors for 15 seconds, then keep it or go back" />
+                    <Button Content="Apply wallpaper" Style="{StaticResource AccentButtonStyle}" Click="Apply_Click" ToolTip="Set this wallpaper across all monitors" />
+                </StackPanel>
+                <WrapPanel>
+                    <Button Style="{StaticResource Glyph}" Content="&#xE7A7;" Click="Undo_Click" ToolTip="Undo (Ctrl+Z)" AutomationProperties.Name="Undo" />
+                    <Button Style="{StaticResource Glyph}" Content="&#xE7A6;" Click="Redo_Click" ToolTip="Redo (Ctrl+Y)" AutomationProperties.Name="Redo" Margin="1,0,10,0" />
+                    <Button Content="Fit view" Margin="0,0,6,0" Click="FitView_Click" ToolTip="Show all monitors" />
+                    <Button Content="Fit image" Margin="0,0,6,0" Click="FitImage_Click" ToolTip="The selected image covers the selected monitor (right-click one), or all of them, slid to where the screens show the most of the picture" />
+                    <Button Content="Split at seam" Margin="0,0,6,0" Click="Split_Click" ToolTip="Cut the selected image where the monitors meet, so each piece can be aligned on its own" />
+                    <Button Content="Flip" Margin="0,0,6,0" Click="Flip_Click" ToolTip="Mirror the selected image" />
+                    <Button Content="Rotate" Margin="0,0,6,0" Click="Rotate_Click" ToolTip="Turn the selected image 90° clockwise" />
+                    <Button Content="Remove" Click="RemoveLayer_Click" ToolTip="Take the selected image out of this wallpaper (Del)" />
+                </WrapPanel>
+            </DockPanel>
+
+            <WrapPanel Grid.Row="1" Margin="0,0,0,8">
+                <StackPanel Orientation="Horizontal" Margin="0,0,20,4" ToolTip="Grid spacing in real millimetres">
+                    <TextBlock Text="Grid" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <TextBox x:Name="GridStep" Width="56" TextChanged="GridStep_TextChanged" AutomationProperties.Name="Grid spacing in millimetres" />
+                    <TextBlock Text="mm" VerticalAlignment="Center" Margin="6,0,0,0" />
+                </StackPanel>
+                <CheckBox x:Name="Loupe" Content="Seam loupe" Margin="0,0,14,4" Click="Loupe_Click"
+                          ToolTip="A magnifier at the seam nearest the pointer: both monitors' real pixels side by side, the bezel gap closed, so you can see whether a line meets" />
+                <CheckBox x:Name="SnapGrid" Content="Snap to grid" Margin="0,0,20,4" Click="SnapGrid_Click" />
+                <StackPanel Orientation="Horizontal" Margin="0,0,20,4" ToolTip="What shows on a monitor where no image covers it">
+                    <TextBlock Text="Behind images" VerticalAlignment="Center" Margin="0,0,6,0" />
+                    <ComboBox x:Name="FillBox" Width="150" SelectionChanged="FillBox_SelectionChanged" AutomationProperties.Name="Behind images" />
+                </StackPanel>
+                <StackPanel x:Name="Sliders" Orientation="Horizontal" Margin="0,0,0,4"
+                            ToolTip="Selected image: free rotation in degrees, and brightness / contrast / saturation (each piece of a split image on its own) · double-click a slider to zero it">
+                    <TextBlock Text="Angle" VerticalAlignment="Center" Margin="0,0,4,0" />
+                    <Slider x:Name="AngleSlider" Tag="angle" Width="90" Minimum="-180" Maximum="180" VerticalAlignment="Center" AutomationProperties.Name="Angle" />
+                    <TextBlock Text="Brightness" VerticalAlignment="Center" Margin="10,0,4,0" />
+                    <Slider x:Name="BrightnessSlider" Tag="brightness" Width="90" Minimum="-100" Maximum="100" VerticalAlignment="Center" AutomationProperties.Name="Brightness" />
+                    <TextBlock Text="Contrast" VerticalAlignment="Center" Margin="10,0,4,0" />
+                    <Slider x:Name="ContrastSlider" Tag="contrast" Width="90" Minimum="-100" Maximum="100" VerticalAlignment="Center" AutomationProperties.Name="Contrast" />
+                    <TextBlock Text="Saturation" VerticalAlignment="Center" Margin="10,0,4,0" />
+                    <Slider x:Name="SaturationSlider" Tag="saturation" Width="90" Minimum="-100" Maximum="100" VerticalAlignment="Center" AutomationProperties.Name="Saturation" />
+                    <Button Content="Reset" Margin="10,0,0,0" Click="ResetAdj_Click" />
+                </StackPanel>
+            </WrapPanel>
+
+            <Border Grid.Row="2" CornerRadius="10" BorderBrush="{StaticResource Hairline}" BorderThickness="1" ClipToBounds="True">
+                <local:Surface x:Name="Board" Focusable="True" FocusVisualStyle="{x:Null}" AutomationProperties.Name="Monitor layout"
+                               SizeChanged="Board_SizeChanged" MouseDown="Board_MouseDown" MouseMove="Board_MouseMove" MouseUp="Board_MouseUp"
+                               MouseWheel="Board_MouseWheel" KeyDown="Board_KeyDown" MouseLeave="Board_MouseLeave" />
+            </Border>
+
+            <TextBlock x:Name="Status" Grid.Row="3" Margin="2,8,0,0" FontSize="12" Foreground="{StaticResource Text2}" TextTrimming="CharacterEllipsis" />
+        </Grid>
+    </Grid>
+</Window>

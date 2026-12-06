@@ -1,8 +1,8 @@
 ; Inno Setup script for Display Labs, modelled on Event Labs'. Build it through build-release.ps1, which publishes
-; the app and builds Spanwyse first, and passes the version in.
+; the app first and passes the version in.
 ;
-; Display Labs is two programs installed together: DisplayLabs.exe (windows put back after a game changes the
-; resolution) and Spanwyse.exe (wallpapers across monitors), which DisplayLabs.exe opens from its Wallpapers button.
+; Up to 1.0.1 Display Labs installed Spanwyse.exe beside it for wallpapers; since 1.1.0 they are part of
+; DisplayLabs.exe, and an update removes the old Spanwyse.exe and its shortcut.
 
 #define AppName "Display Labs"
 #define AppExe "DisplayLabs.exe"
@@ -69,9 +69,12 @@ Source: "README.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
-Name: "{group}\Spanwyse"; Filename: "{app}\Spanwyse.exe"
 Name: "{group}\{cm:UninstallProgram,{#AppName}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+
+[InstallDelete]
+Type: files; Name: "{app}\Spanwyse.exe"
+Type: files; Name: "{group}\Spanwyse.lnk"
 
 [Registry]
 Root: HKCU; Subkey: "{#RunKey}"; ValueType: string; ValueName: "{#AppName}"; ValueData: """{app}\{#AppExe}"" --tray"; Tasks: startup
@@ -83,7 +86,7 @@ Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags
 Filename: "{win}\explorer.exe"; Parameters: """{app}\{#AppExe}"""; Flags: nowait runasoriginaluser; Check: WizardSilent
 
 [Code]
-{ Files a running program holds open cannot be replaced: stop both first (they may be in the tray). }
+{ Files a running program holds open cannot be replaced: stop them first (they may be in the tray; Spanwyse.exe from 1.0.x too). }
 procedure StopApps();
 var
   ResultCode: Integer;
@@ -103,6 +106,20 @@ function InitializeUninstall(): Boolean;
 begin
   StopApps();
   Result := True;
+end;
+
+{ Updating from 1.0.x: Spanwyse.exe is gone, so if it started with Windows from here, Display Labs (which now runs the
+  wallpapers) starts instead. }
+procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Line: String;
+begin
+  if CurStep <> ssPostInstall then Exit;
+  if RegQueryStringValue(HKCU, '{#RunKey}', 'Spanwyse', Line) and (Pos(Lowercase(ExpandConstant('{app}')), Lowercase(Line)) > 0) then
+  begin
+    RegDeleteValue(HKCU, '{#RunKey}', 'Spanwyse');
+    RegWriteStringValue(HKCU, '{#RunKey}', '{#AppName}', '"' + ExpandConstant('{app}\{#AppExe}') + '" --tray');
+  end;
 end;
 
 { "Start with Windows" switched on from inside either program would point at deleted files. Spanwyse's entry is

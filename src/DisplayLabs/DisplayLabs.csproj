@@ -10,7 +10,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <!-- Per-monitor DPI aware, so window and monitor coordinates are real pixels on every screen. -->
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <ApplicationIcon>../../assets/displaylabs.ico</ApplicationIcon>
   </PropertyGroup>
 

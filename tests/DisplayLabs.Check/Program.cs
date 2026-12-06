@@ -32,6 +32,118 @@ Check(Refused(Answer(digest: "sha1:" + new string('a', 40))), "a SHA-256 that is
 Check(Refused(Answer(url: "https://example.com/DisplayLabs-v1.4.0-setup.exe")), "an installer from anywhere but the repository's downloads: refused");
 Check(Refused(Answer(name: "DisplayLabs-v1.4.0-setup.exe.bat")), "no installer among the assets: refused");
 Check(Refused(Answer(tag: "latest")), "a tag that isn't a version: refused");
+// ===== Wallpapers: the arithmetic Spanwyse checked, moved here with it =====
+Layer Img(Pix p, double[]? place = null, int[]? crop = null)
+{
+    var L = new Layer { Orig = p, Place = place ?? [0, 0, 1] };
+    Art.SetXf(L, 0, false, crop);
+    return L;
+}
+Pix White(int w, int h) => Pix.Solid(w, h, 255, 255, 255);
+Mon M(string name, int[] px, double[] mm) => new() { Id = name, Name = name, Px = px, Mm = mm };
+
+// A line at y = 250 mm lands at the same physical height on both monitors, whatever their density
+// (31.5" 4K landscape beside a 27" 1440p portrait).
+var src = White(2400, 1400);   // 1200 × 700 mm at 0.5 mm/px: covers both
+for (int y = 499; y < 501; y++) for (int x = 0; x < 2400; x++) src[x, y] = (0, 0, 0, 255);
+List<Mon> mons = [M("M0", [0, 0, 3840, 2160], [0, 0, 697, 392]), M("M1", [3840, 0, 1440, 2560], [697, 0, 336, 597])];
+var line = Img(src, [0, 0, 0.5]);
+var out1 = Art.Compose([line], mons);
+Check(mons.All(m =>
+{
+    var dark = Enumerable.Range(0, m.Px[3]).Where(r => out1[m.Px[0] + 10, m.Px[1] + r].R < 128).ToList();
+    return dark.Count > 0 && Math.Abs(dark.Average() - 250 / m.Mm[3] * m.Px[3]) < 2;
+}), "wallpapers: a line meets at the same height on monitors of different density");
+var red = Img(Pix.Solid(10, 10, 255, 0, 0), [697, 0, 60]);
+var out2 = Art.Compose([line, red], mons);
+Check(out2[10, 10] is (255, 255, 255, _) && out2[3850, 10] is (255, 0, 0, _), "wallpapers: a second image covers only its own monitor");
+
+var pieces = Art.Split(line, mons);
+Check(pieces.Count == 2 && pieces[0].Size.W + pieces[1].Size.W == 2400 && Art.Compose(pieces, mons).Data.SequenceEqual(out1.Data),
+    "wallpapers: split at the seam, the pieces draw exactly like the whole");
+List<Mon> stacked = [M("A", [0, 0, 3840, 2160], [0, 0, 697, 392]), M("B", [0, 2160, 2560, 1440], [50, 600, 597, 336]), M("C", [3840, 0, 1440, 2560], [697, 0, 336, 597])];
+Check(Art.Seams(stacked, 1).SetEquals([496.0]) && Art.Seams(stacked, 0).SetEquals([697.0]), "wallpapers: seams of stacked monitors");
+var huge = Img(White(2200, 1600), [0, 0, 0.5]);
+var hugePieces = Art.Split(huge, stacked);
+Check(hugePieces.Count == 4 && hugePieces.Select(p => p.Size).OrderBy(s => s).SequenceEqual([(806, 608), (806, 992), (1394, 608), (1394, 992)])
+      && Art.Split(huge, stacked.Take(1).ToList()) is [var only] && only == huge, "wallpapers: split into four around stacked monitors");
+
+var markPix = White(40, 20);
+markPix[3, 2] = (255, 0, 0, 255);
+bool turnsBack = new[] { new[] { "rot", "rot", "rot", "rot" }, ["flip", "flip"], ["rot", "flip", "rot", "flip"] }.All(ops =>
+{
+    var P = Img(markPix, crop: [2, 1, 30, 15]);
+    foreach (var op in ops) Art.Turn(P, op);
+    return Art.Source(P)[1, 1] == (255, 0, 0, 255);
+});
+var mark = Img(markPix, crop: [2, 1, 30, 15]);
+Art.Turn(mark, "rot");
+Check(turnsBack && mark.Size == (14, 28) && Art.Source(mark)[12, 1] == (255, 0, 0, 255), "wallpapers: turns and flips keep a crop on the same pixels");
+
+List<Preset> timed = [new() { Time = "07:00" }, new(), new() { Time = "19:30" }];
+Check((Art.PickByTime(timed, "12:00"), Art.PickByTime(timed, "20:00"), Art.PickByTime(timed, "05:00")) == (0, 2, 2) && Art.PickByTime([new Preset()], "12:00") == -1,
+    "wallpapers: time of day picks the slot that started last, wrapping to yesterday's");
+
+var grey = new Pix(2, 1, true);
+grey[0, 0] = (100, 100, 100, 255);
+var darker = grey.Adjusted(new Dictionary<string, double> { ["brightness"] = -50 });
+Check(darker[0, 0] == (50, 50, 50, 255) && darker[1, 0].A == 0 && grey.Adjusted(new Dictionary<string, double> { ["brightness"] = 0 }) == grey,
+    "wallpapers: adjustments change colour, never transparency");
+
+Check(new[] { (333, 101), (144, 256) }.All(s => new[] { 1, 7.5, 33, 45, 90, -12, 179, 180 }.All(deg =>
+      { var r = White(s.Item1, s.Item2).Rotated(deg, fast: true); return Art.RotatedSize(s.Item1, s.Item2, deg) == (r.W, r.H); })),
+    "wallpapers: the size worked out for a tilted image is the one the rotation makes");
+var tilt = Img(White(200, 100));
+Art.SetAngle(tilt, 90);
+Check(Art.Source(tilt) is { W: 100, H: 200 } && tilt.Size == (100, 200) && Art.LayerRect(tilt).Select(v => Math.Round(v)).SequenceEqual([50.0, -50, 100, 200])
+      && Art.Split(tilt, mons) is [var t1] && t1 == tilt, "wallpapers: free rotation turns around the centre; tilted images aren't split");
+
+List<Preset> rules = [new() { When = new() { Theme = "dark" } }, new(), new() { When = new() { App = "Game.exe" } }];
+Check(Art.ContextMatch(rules, new HashSet<string> { "game.exe" }, true) == 2 && Art.ContextMatch(rules, new HashSet<string>(), true) == 0
+      && Art.ContextMatch(rules, new HashSet<string>(), false) == -1, "wallpapers: a running app beats the theme rule");
+List<Preset> vd = [new() { When = new() { Theme = "dark" } }, new() { When = new() { Desktop = "g2", Name = "Desktop 2" } }, new() { When = new() { App = "Game.exe" } }];
+Check(Art.ContextMatch(vd, new HashSet<string>(), true, "g2") == 1 && Art.ContextMatch(vd, new HashSet<string>(), true, "g1") == 0
+      && Art.ContextMatch(vd, new HashSet<string> { "game.exe" }, true, "g2") == 2, "wallpapers: the desktop rule sits between apps and the theme");
+
+var tpl = Art.Template(mons);
+double kk = 3840 / 697.0;
+var back = Img(tpl, null!);
+Art.AutoFit(back, mons);
+Check(Math.Abs(tpl.W - 1033 * kk) < 1 && Math.Abs(tpl.H - 597 * kk) < 1 && back.Place.Zip(new[] { 0, 0, 1 / kk }).All(p => Math.Abs(p.First - p.Second) < 0.01),
+    "wallpapers: the template, placed back, lands exactly on the layout");
+
+List<Mon> wide = [M("L", [0, 0, 1920, 1080], [0, 0, 530, 300]), M("R", [1920, 0, 1920, 1080], [540, 0, 530, 300])];
+var sq = Pix.Solid(1000, 1000, 128, 128, 128);
+using (var gdi = new Pix.Gdi(sq))
+using (var g = System.Drawing.Graphics.FromImage(gdi.Bitmap))
+using (var font = new System.Drawing.Font("Segoe UI", 11, System.Drawing.GraphicsUnit.Pixel))
+    g.DrawString(string.Concat(Enumerable.Repeat("detail ", 20)), font, System.Drawing.Brushes.White, 100, 50);
+var top = Img(sq);
+Art.AutoFit(top, wide);
+var flat = Img(Pix.Solid(1000, 1000, 128, 128, 128));
+Art.AutoFit(flat, wide);
+Check(top.Place[0] == 0 && top.Place[2] == 1.07 && -top.Place[1] <= 50 * 1.07 && flat.Place.SequenceEqual([0, -385, 1.07]),
+    "wallpapers: auto-fit covers everything and slides to the detail, else centres");
+Check(Math.Round(Art.Softness([line], mons[0]), 2) == Math.Round(3840 / 697.0 * 0.5, 2) && Art.Softness([red], mons[0]) == 0, "wallpapers: softness per monitor");
+
+var wideImg = Img(new Pix(2400, 1400, false));
+Art.AutoFit(wideImg, mons);
+var places = new HashSet<(double, double, double)>();
+bool covered = true;
+for (int t = 0; t < Art.DriftPeriod; t += Art.DriftStep)
+{
+    var r = Art.LayerRect(Art.Drift([wideImg], mons, t)[0]);
+    covered &= mons.All(m => r[0] <= m.Mm[0] + 1e-6 && r[1] <= m.Mm[1] + 1e-6 && r[0] + r[2] >= m.Mm[0] + m.Mm[2] - 1e-6 && r[1] + r[3] >= m.Mm[1] + m.Mm[3] - 1e-6);
+    places.Add((Math.Round(r[0], 1), Math.Round(r[1], 1), Math.Round(r[2])));
+}
+Check(Art.Drift([wideImg], mons, 0)[0].Place.SequenceEqual(wideImg.Place) && covered && places.Count > 10, "wallpapers: the drift moves and never bares a monitor's edge");
+
+var loupe = Art.SeamLoupe([line], mons, "#000000", (697, 250));
+Check(loupe is var (lp, a1, a2) && a1 == mons[0] && a2 == mons[1] && new[] { lp.W / 2 - 20, lp.W / 2 + 20 }
+          .Select(x => Enumerable.Range(0, lp.H).Where(r => lp[x, r].R < 128).DefaultIfEmpty(-999).Average()).ToList() is [var l0, var l1]
+      && l0 >= 0 && l1 >= 0 && Math.Abs(l0 - l1) < 4 && Art.SeamLoupe([line], mons.Take(1).ToList(), "#000000", (100, 100)) is null,
+    "wallpapers: in the seam loupe the line meets");
+
 if (args.Contains("--quick"))
 {
     Console.WriteLine(failures == 0 ? "All good." : $"{failures} failed.");

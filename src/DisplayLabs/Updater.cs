@@ -12,7 +12,7 @@ namespace DisplayLabs;
 ///
 ///   • the release must carry DisplayLabs-v&lt;version&gt;-setup.exe, with the size and SHA-256 GitHub publishes for it;
 ///   • the installer is only downloaded from that repository's release downloads, and only run when its size and
-///     SHA-256 are the published ones. Setup then asks for elevation itself, stops Display Labs and Spanwyse, and
+///     SHA-256 are the published ones. Setup then asks for elevation itself, stops Display Labs, and
 ///     starts the new version; a "no" to the UAC prompt leaves this version running as it was;
 ///   • a check that fails (offline, GitHub busy or rate-limited, an odd answer) throws, so it is never mistaken for
 ///     "nothing newer".
