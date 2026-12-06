@@ -101,15 +101,24 @@
             </Border>
         </DockPanel>
 
-        <DockPanel Grid.Row="5">
+        <StackPanel Grid.Row="5">
+        <!-- A newer version: say so, and let the user decide when (as the other Protagonist Labs apps do). -->
+        <Border x:Name="UpdateBar" Visibility="Collapsed" CornerRadius="10" Background="#F2F1F7FF" BorderBrush="#330068D9" BorderThickness="1" Padding="14,8" Margin="0,0,0,12">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Later" Click="UpdateLater_Click" Margin="8,0,0,0" />
+                <Button x:Name="UpdateNow" DockPanel.Dock="Right" Style="{StaticResource AccentButtonStyle}" Content="Update" Click="Update_Click" Margin="12,0,0,0" />
+                <TextBlock x:Name="UpdateText" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+        <DockPanel>
             <Button x:Name="RestoreButton" DockPanel.Dock="Right" Style="{StaticResource AccentButtonStyle}" Content="Put windows back now" Click="Restore_Click" />
-            <Button x:Name="UpdateButton" DockPanel.Dock="Right" Margin="0,0,8,0" Visibility="Collapsed" Click="Update_Click" />
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                 <CheckBox x:Name="StartWithWindows" Content="Start with Windows" Click="StartWithWindows_Click" />
                 <CheckBox x:Name="AutoUpdate" Content="Check for updates" Margin="16,0,0,0" Click="AutoUpdate_Click"
-                          ToolTip="At start and every six hours, Display Labs asks GitHub whether there is a newer version. Turn it off and nothing contacts GitHub." />
+                          ToolTip="Shortly after start and every hour, Display Labs asks GitHub whether there is a newer version. Turn it off and nothing contacts GitHub." />
             </StackPanel>
         </DockPanel>
+        </StackPanel>
 
         <TextBlock Grid.Row="6" Margin="2,10,0,0" FontSize="12" Foreground="{StaticResource Text2}">
             <Run x:Name="VersionText" /> · free and open source (MIT) ·

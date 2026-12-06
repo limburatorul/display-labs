@@ -18,9 +18,10 @@ public partial class MainWindow : Window
     readonly Settings settings = Settings.Load();
     readonly System.Windows.Forms.NotifyIcon tray;
     readonly List<string> log = [];
-    // The app lives in the tray for days: a check soon after start, then every six hours, as Spanwyse did.
-    readonly DispatcherTimer updateTimer = new() { Interval = TimeSpan.FromHours(6) };
+    // The app lives in the tray for days: a check soon after start, then every hour, as the other Protagonist Labs apps do.
+    readonly DispatcherTimer updateTimer = new() { Interval = TimeSpan.FromHours(1) };
     Updater.Release? available;
+    Version? dismissed;
     readonly Wallpapers wallpapers;
     WallpapersWindow? wallpapersWindow;
     bool exiting, toldAboutTray;
@@ -61,10 +62,10 @@ public partial class MainWindow : Window
         AutoUpdate.IsChecked = settings.CheckForUpdates;
         updateTimer.Tick += async (_, _) =>
         {
-            updateTimer.Interval = TimeSpan.FromHours(6);
+            updateTimer.Interval = TimeSpan.FromHours(1);
             if (settings.CheckForUpdates && available is null) await CheckForUpdates(manual: false);
         };
-        updateTimer.Interval = TimeSpan.FromSeconds(10);
+        updateTimer.Interval = TimeSpan.FromSeconds(3);
         updateTimer.Start();
     }
 
@@ -75,19 +76,21 @@ public partial class MainWindow : Window
         try { available = await Updater.Check(); }
         catch (Exception ex) when (Updater.Failed(ex))
         {
-            // The automatic check stays quiet and tries again in six hours; a click always answers.
+            // The automatic check stays quiet and tries again next hour; a click always answers.
             if (manual) Log("Couldn't check for updates: no connection, or GitHub is busy. Try again later.");
             return;
         }
-        if (available is null)
+        if (available is null || (!manual && available.Version == dismissed))
         {
+            available = null;
             if (manual) Log($"Display Labs {Updater.Current} is the latest version.");
             return;
         }
-        string what = available.Notes.Split('\n', 2)[0].Trim();
+        string what = available.Notes.Split('\n', 2)[0].Replace("**", "").Trim();
         Log($"Display Labs {available.Version} is available{(what.Length > 0 ? $": {what}" : ".")}");
-        UpdateButton.Content = $"Update to {available.Version}";
-        UpdateButton.Visibility = Visibility.Visible;
+        UpdateText.Text = $"Display Labs {available.Version} is available (you have {Updater.Current}).{(what.Length > 0 ? " " + what.TrimStart('#', ' ', '-', '*') : "")}";
+        UpdateNow.IsEnabled = true;
+        UpdateBar.Visibility = Visibility.Visible;
         if (!IsVisible) tray.ShowBalloonTip(5000, $"Display Labs {available.Version} is available", "Open Display Labs and click Update.", System.Windows.Forms.ToolTipIcon.Info);
     }
 
@@ -99,21 +102,30 @@ public partial class MainWindow : Window
         settings.Save();
     }
 
+    // "Later" silences that version until Display Labs starts again.
+    void UpdateLater_Click(object sender, RoutedEventArgs e)
+    {
+        dismissed = available?.Version;
+        available = null;
+        UpdateBar.Visibility = Visibility.Collapsed;
+    }
+
     async void Update_Click(object sender, RoutedEventArgs e)
     {
         if (available is null) return;
-        UpdateButton.IsEnabled = false;
+        UpdateNow.IsEnabled = false;
         try
         {
-            string installer = await Updater.Download(available, new Progress<double>(p => UpdateButton.Content = $"Downloading… {p:P0}"));
+            string installer = await Updater.Download(available, new Progress<double>(p => UpdateText.Text = $"Downloading Display Labs {available.Version}… {p:P0}"));
+            UpdateText.Text = "Installing… Windows will ask for permission, then Display Labs starts again.";
             Log($"Installing Display Labs {available.Version}. Windows asks for permission; Display Labs starts again by itself.");
             Updater.Install(installer);   // Setup stops this copy and starts the new one
         }
         catch (Exception ex) when (Updater.Failed(ex) || ex is Win32Exception)
         {
             Log($"The update didn't download or start: {ex.Message}");
-            UpdateButton.Content = $"Update to {available.Version}";
-            UpdateButton.IsEnabled = true;
+            UpdateText.Text = $"The update didn't download or start: {ex.Message}";
+            UpdateNow.IsEnabled = true;
         }
     }
 
