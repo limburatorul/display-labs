@@ -13,9 +13,9 @@ Two tools for Windows PCs with more than one monitor:
   settings move over on the first start. Spanwyse's Python source is in this repository's history.
 
 Free, MIT, Windows 10 and 11. No account and no telemetry. Over the network Display Labs only asks GitHub
-whether there is a newer version, 10 seconds after start and every six hours; untick *Check for updates* to stop
-it. A new version is offered, never installed unasked: **Update** downloads the installer from this repository's
-release, checks it against the size and SHA-256 GitHub publishes, and runs it. Pictures of the day, when a wallpaper asks for
+whether there is a newer version, 3 seconds after start and every hour; untick *Check for updates* to stop
+it. A new version is downloaded by itself, checked against the size and SHA-256 GitHub publishes, and then offered:
+**Install and restart** checks the file again and runs it. It is never installed unasked. Pictures of the day, when a wallpaper asks for
 them, come from Bing, Wallhaven or Wikimedia Commons.
 
 ## How the windows are put back

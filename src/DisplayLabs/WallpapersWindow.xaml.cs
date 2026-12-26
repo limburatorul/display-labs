@@ -274,7 +274,10 @@ public partial class WallpapersWindow : Window
 
     void DeletePreset()
     {
-        if (cur is null || MakeDialog("Delete wallpaper", $"Delete “{cur.Name}”? The image files stay on disk.", new FrameworkElement(), "Delete", "Cancel").ShowDialog() != true) return;
+        if (cur is null) return;
+        var ask = MakeDialog("Delete wallpaper", $"Delete “{cur.Name}”? The image files stay on disk.", new FrameworkElement(), "Delete", "Cancel");
+        ask.Loaded += (_, _) => FocusCancel(ask);   // Enter keeps the wallpaper
+        if (ask.ShowDialog() != true) return;
         var gone = cur;
         cur = null;
         layers = [];
@@ -1373,15 +1376,19 @@ public partial class WallpapersWindow : Window
 
     static void AutomationPropertiesName(DependencyObject o, string name) => System.Windows.Automation.AutomationProperties.SetName(o, name);
 
-    Window MakeDialog(string title, string prompt, UIElement body, string yes, string no)
+    Window MakeDialog(string title, string prompt, UIElement body, string yes, string no) => MakeDialog(this, title, prompt, body, yes, no);
+
+    internal static Window MakeDialog(Window? owner, string title, string prompt, UIElement body, string yes, string no)
     {
         var d = new Window
         {
             Title = title, SizeToContent = SizeToContent.WidthAndHeight, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false,
-            Owner = IsVisible ? this : null, WindowStartupLocation = IsVisible ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
-            FontFamily = FontFamily, FontSize = FontSize, Background = Background,
+            Owner = owner is { IsVisible: true } ? owner : null,
+            WindowStartupLocation = owner is { IsVisible: true } ? WindowStartupLocation.CenterOwner : WindowStartupLocation.CenterScreen,
+            FontFamily = new FontFamily("Segoe UI Variable Text, Segoe UI"), FontSize = 13, Background = new SolidColorBrush(Color.FromRgb(0xF3, 0xF5, 0xF9)),
         };
-        var ok = new Button { Content = yes, IsDefault = true, MinWidth = 88, Style = (Style)FindResource("AccentButtonStyle") };
+        d.SourceInitialized += (_, _) => AppTitleBar(d);
+        var ok = new Button { Content = yes, IsDefault = true, MinWidth = 88, Style = (Style)Application.Current.FindResource("AccentButtonStyle") };
         var cancel = new Button { Content = no, IsCancel = true, MinWidth = 88, Margin = new Thickness(0, 0, 8, 0) };
         ok.Click += (_, _) => d.DialogResult = true;
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 20, 0, 0) };
@@ -1395,4 +1402,18 @@ public partial class WallpapersWindow : Window
         d.Tag = ok;
         return d;
     }
+
+    static void FocusCancel(Window d) => ((StackPanel)d.Content).Children.OfType<StackPanel>().Last().Children.OfType<Button>().First(b => b.IsCancel).Focus();
+
+    /// <summary>The title bar in the window's own light colour, not Windows' accent or dark one.</summary>
+    static void AppTitleBar(Window d)
+    {
+        var h = new System.Windows.Interop.WindowInteropHelper(d).Handle;
+        int no = 0, ground = 0x00F9F5F3, ink = 0x00231D1A;   // BGR
+        _ = DwmSetWindowAttribute(h, 20, ref no, 4);
+        _ = DwmSetWindowAttribute(h, 35, ref ground, 4);   // Windows 11; ignored before
+        _ = DwmSetWindowAttribute(h, 36, ref ink, 4);
+    }
+
+    [System.Runtime.InteropServices.DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int attribute, ref int value, int size);
 }

@@ -10,9 +10,13 @@
     <UseWindowsForms>true</UseWindowsForms>
     <!-- Per-monitor DPI aware, so window and monitor coordinates are real pixels on every screen. -->
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>1.1.2</Version>
+    <Version>1.1.3</Version>
     <ApplicationIcon>../../assets/displaylabs.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DisplayLabs.Check" />
+  </ItemGroup>
 
   <ItemGroup>
     <!-- The same icon for the window's title bar and taskbar button (the tray takes it from the exe). -->

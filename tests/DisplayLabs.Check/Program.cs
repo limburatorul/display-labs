@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.IO;
 using DisplayLabs;
 using Forms = System.Windows.Forms;
 
@@ -10,7 +11,9 @@ using Forms = System.Windows.Forms;
 //   dotnet run --project tests\DisplayLabs.Check
 //
 // It really changes the resolution for about five seconds, like a game starting and quitting.
-// First it checks how the updater reads GitHub's answer; --quick stops there (what build-release.ps1 runs).
+// First it checks how the updater reads GitHub's answer and downloads (from a server of its own on 127.0.0.1, into
+// a folder of its own, running nothing); --quick stops there (what build-release.ps1 runs).
+// --pictures <folder> draws the notices, a dialog, the tray menu and the update bar into PNGs, off screen.
 
 int failures = 0;
 
@@ -32,6 +35,82 @@ Check(Refused(Answer(digest: "sha1:" + new string('a', 40))), "a SHA-256 that is
 Check(Refused(Answer(url: "https://example.com/DisplayLabs-v1.4.0-setup.exe")), "an installer from anywhere but the repository's downloads: refused");
 Check(Refused(Answer(name: "DisplayLabs-v1.4.0-setup.exe.bat")), "no installer among the assets: refused");
 Check(Refused(Answer(tag: "latest")), "a tag that isn't a version: refused");
+// ===== Updater: downloads by itself, keeps the file, never runs a changed one =====
+{
+    var payload = new byte[300_000];
+    new Random(1).NextBytes(payload);
+    bool broken = false, wrong = false;
+    int served = 0;
+    var server = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+    server.Start();
+    _ = Task.Run(async () =>
+    {
+        while (true)
+        {
+            using var c = await server.AcceptTcpClientAsync();
+            var io = c.GetStream();
+            var ask = new byte[4096];
+            _ = await io.ReadAsync(ask);
+            Interlocked.Increment(ref served);
+            var body = wrong ? payload.Reverse().ToArray() : payload;
+            var head = broken ? "HTTP/1.1 500 No\r\nContent-Length: 0\r\n" : $"HTTP/1.1 200 OK\r\nContent-Length: {body.Length}\r\n";
+            await io.WriteAsync(System.Text.Encoding.ASCII.GetBytes(head + "Connection: close\r\n\r\n"));
+            if (!broken) await io.WriteAsync(body);
+        }
+    });
+    Updater.Folder = Path.Combine(Path.GetTempPath(), "displaylabs-check-" + Environment.ProcessId);
+    var ran = new List<string>();
+    Updater.Launch = path => { ran.Add(path); return Task.CompletedTask; };   // as a declined UAC prompt: Setup ends, we're still here
+    var next = new Updater.Release(new Version(9, 0, 0), "Better", $"http://127.0.0.1:{((System.Net.IPEndPoint)server.LocalEndpoint).Port}/setup",
+        "DisplayLabs-v9.0.0-setup.exe", payload.Length, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(payload)));
+    string file = Path.Combine(Updater.Folder, next.Name);
+    async Task<bool> Fails(Func<Task> what) { try { await what(); return false; } catch (Exception e) when (Updater.Failed(e)) { return true; } }
+
+    Directory.CreateDirectory(Updater.Folder);
+    File.WriteAllText(Path.Combine(Updater.Folder, "DisplayLabs-v8.0.0-setup.exe"), "old");
+    broken = true;
+    Check(await Fails(() => Updater.Prepare(next)) && Updater.Waiting is null && !File.Exists(file), "updater: a failed download is silent: nothing waiting, nothing offered");
+    broken = false;
+    await Updater.Prepare(next);
+    Check(Updater.Waiting == next && File.ReadAllBytes(file).SequenceEqual(payload) && Directory.GetFiles(Updater.Folder).Length == 1 && served == 2,
+        "updater: the next check downloads it without a question; the older setup is gone");
+    await Updater.Prepare(next);
+    Check(served == 2, "updater: a second check doesn't download again");
+    Updater.Restart();
+    await Updater.Prepare(next);
+    Check(served == 2 && Updater.Waiting == next, "updater: after a restart the file is reused");
+    var screen = new System.Windows.Rect(0, 0, 1920, 1080);
+    Check(Notice.Inside(new(-50, 2000), new(400, 100), screen) == new System.Windows.Point(0, 980), "notice: a dragged card stays on the screen");
+    Updater.Dismiss(next);
+
+    using (var held = await Updater.Ready(next))
+        Check(Throws<IOException>(() => File.WriteAllText(file, "x")), "updater: the verified file can't be written while it is held to run");
+    var tampered = (byte[])payload.Clone();
+    tampered[5] ^= 1;
+    File.WriteAllBytes(file, tampered);
+    wrong = true;
+    Check(await Fails(() => Updater.Install(next)) && ran.Count == 0 && !File.Exists(file) && Updater.Waiting is null,
+        "updater: a file changed after the download is deleted and not run; a wrong checksum is deleted too");
+    Updater.Restart();
+    Check(await Fails(() => Updater.Prepare(next)) && Updater.Waiting is null && Directory.GetFiles(Updater.Folder).All(f => f.EndsWith(".part")),
+        "updater: a download with the wrong checksum is not kept or offered");
+    wrong = false;
+    await Updater.Prepare(next);
+    await Updater.Install(next);
+    Check(ran.SequenceEqual([file]) && Updater.Waiting == next && File.Exists(file), "updater: Install runs the verified file; when Setup ends and we're still here it is still offered");
+    File.WriteAllBytes(file, tampered);
+    await Updater.Install(next);
+    Check(ran.Count == 2 && File.ReadAllBytes(file).SequenceEqual(payload), "updater: a changed file is downloaded again before it runs");
+    server.Stop();
+    Directory.Delete(Updater.Folder, recursive: true);
+}
+
+if (Array.IndexOf(args, "--pictures") is >= 0 and var at && at + 1 < args.Length)
+{
+    Pictures.Draw(args[at + 1]);
+    return failures == 0 ? 0 : 1;   // never on to the live check below: it changes the real resolution
+}
+
 // ===== Wallpapers: the arithmetic Spanwyse checked, moved here with it =====
 Layer Img(Pix p, double[]? place = null, int[]? crop = null)
 {
@@ -185,6 +264,8 @@ corner.Shown += async (_, _) =>
 Forms.Application.Run(corner);
 Console.WriteLine(failures == 0 ? "All good." : $"{failures} failed.");
 return failures == 0 ? 0 : 1;
+
+bool Throws<T>(Action act) where T : Exception { try { act(); return false; } catch (T) { return true; } }
 
 void Check(bool ok, string what)
 {

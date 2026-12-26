@@ -106,8 +106,11 @@
         <Border x:Name="UpdateBar" Visibility="Collapsed" CornerRadius="10" Background="#F2F1F7FF" BorderBrush="#330068D9" BorderThickness="1" Padding="14,8" Margin="0,0,0,12">
             <DockPanel>
                 <Button DockPanel.Dock="Right" Content="Later" Click="UpdateLater_Click" Margin="8,0,0,0" />
-                <Button x:Name="UpdateNow" DockPanel.Dock="Right" Style="{StaticResource AccentButtonStyle}" Content="Update" Click="Update_Click" Margin="12,0,0,0" />
-                <TextBlock x:Name="UpdateText" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button x:Name="UpdateNow" DockPanel.Dock="Right" Style="{StaticResource AccentButtonStyle}" Content="Install and restart" Click="Update_Click" Margin="12,0,0,0" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="UpdateText" TextWrapping="Wrap" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock x:Name="UpdateNotes" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="34" FontSize="12" Foreground="{StaticResource Text2}" />
+                </StackPanel>
             </DockPanel>
         </Border>
         <DockPanel>
@@ -122,7 +125,7 @@
 
         <TextBlock Grid.Row="6" Margin="2,10,0,0" FontSize="12" Foreground="{StaticResource Text2}">
             <Run x:Name="VersionText" /> · free and open source (MIT) ·
-            <Hyperlink Click="CheckNow_Click">check for updates now</Hyperlink>
+            <Hyperlink x:Name="FooterLink" Click="CheckNow_Click">check for updates now</Hyperlink>
         </TextBlock>
     </Grid>
 </Window>
