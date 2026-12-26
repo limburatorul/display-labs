@@ -50,6 +50,7 @@
                 <TextBlock Text="WALLPAPERS" Style="{StaticResource Head}" />
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
                     <Button Style="{StaticResource Glyph}" Content="&#xE710;" Click="New_Click" ToolTip="New wallpaper" AutomationProperties.Name="New wallpaper" />
+                    <Button x:Name="NewRoomButton" Style="{StaticResource Glyph}" Content="&#xE7B8;" Click="NewRoom_Click" ToolTip="New wallpaper for Desk Labs: its floor and walls, cut to its room" AutomationProperties.Name="New wallpaper for Desk Labs" />
                     <Button Style="{StaticResource Glyph}" Content="&#xE8AC;" Click="Rename_Click" ToolTip="Rename (F2)" AutomationProperties.Name="Rename wallpaper" />
                     <Button Style="{StaticResource Glyph}" Content="&#xE74D;" Click="Delete_Click" ToolTip="Delete (Del)" AutomationProperties.Name="Delete wallpaper" />
                     <Button Style="{StaticResource Glyph}" Content="&#xE70E;" Click="Up_Click" ToolTip="Move up (Ctrl+↑)" AutomationProperties.Name="Move wallpaper up" />
@@ -122,8 +123,8 @@
             <DockPanel Grid.Row="0" Margin="0,0,0,8">
                 <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
                     <Button x:Name="ExportButton" Content="Export ▾" Margin="0,0,6,0" Click="Export_Click" ToolTip="Save the whole desktop as one image, one image per monitor at its native resolution, or a template to paint on" />
-                    <Button Content="Preview" Margin="0,0,6,0" Click="Preview_Click" ToolTip="Show it on your monitors for 15 seconds, then keep it or go back" />
-                    <Button Content="Apply wallpaper" Style="{StaticResource AccentButtonStyle}" Click="Apply_Click" ToolTip="Set this wallpaper across all monitors" />
+                    <Button x:Name="PreviewButton" Content="Preview" Margin="0,0,6,0" Click="Preview_Click" ToolTip="Show it on your monitors for 15 seconds, then keep it or go back" />
+                    <Button x:Name="ApplyButton" Content="Apply wallpaper" Style="{StaticResource AccentButtonStyle}" Click="Apply_Click" ToolTip="Set this wallpaper across all monitors" />
                 </StackPanel>
                 <WrapPanel>
                     <Button Style="{StaticResource Glyph}" Content="&#xE7A7;" Click="Undo_Click" ToolTip="Undo (Ctrl+Z)" AutomationProperties.Name="Undo" />

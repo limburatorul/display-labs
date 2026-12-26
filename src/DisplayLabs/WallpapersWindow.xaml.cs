@@ -48,6 +48,8 @@ public partial class WallpapersWindow : Window
 {
     const string Hint = "Wheel: zoom view  ·  Ctrl+wheel: zoom image (+Shift: fine)  ·  Drag image: move  ·  Corners: resize  ·  Hold Ctrl: no snapping  ·  " +
                         "Empty space / middle button: pan  ·  Right-drag: move monitor (arrows: 1 mm)  ·  Double-click monitor: physical size";
+    const string RoomHint = "Desk Labs's room, unfolded: what crosses an edge here goes on round the corner there  ·  Drag an image onto the floor or a wall to fill it, " +
+                            "or beside them for the whole room  ·  Wheel: zoom view  ·  Ctrl+wheel: zoom image";
     static readonly string[] Fills = ["Black fill", "Blurred fill", "Custom color…"];
     static readonly string[] Units = ["sec", "min", "h"];
 
@@ -106,6 +108,7 @@ public partial class WallpapersWindow : Window
             s.MouseDoubleClick += (_, _) => s.Value = 0;
         }
         Status.Text = Hint;
+        if (w.FindDeskLabs() is null) NewRoomButton.Visibility = Visibility.Collapsed;
 
         w.EditorLayers = p => p == cur ? layers : null;
         w.BeforeSave = () => { if (cur is not null) cur.Layers = [.. layers.Select(Wallpapers.Saved), .. missing]; };
@@ -142,6 +145,8 @@ public partial class WallpapersWindow : Window
     void Say(string text) => Status.Text = text;
 
     string Fill => cur?.FillOrBlack ?? "#000000";
+    bool Room => cur?.Room == true;
+    List<Mon> Mons => w.MonsOf(cur);
     double Step => w.B.Grid.Step >= 1 ? w.B.Grid.Step : 10;
 
     // ===== The wallpaper list =====
@@ -209,13 +214,19 @@ public partial class WallpapersWindow : Window
     {
         if (p == cur) return;
         Store();
+        var before = Mons;
         cur = p;
+        if (Room) w.FindDeskLabs();
         (layers, missing) = Wallpapers.Load(p);
         active = layers.LastOrDefault();
         undo.Clear();
         redo.Clear();
         SyncFill();
-        Status.Text = missing.Count > 0 ? "Missing: " + string.Join(", ", missing.Select(L => L.Path)) : Hint;
+        Status.Text = missing.Count > 0 ? "Missing: " + string.Join(", ", missing.Select(L => L.Path)) : Room ? RoomHint : Hint;
+        ApplyButton.Content = Room ? "Apply to Desk Labs" : "Apply wallpaper";
+        ApplyButton.ToolTip = Room ? "Cut the floor and the walls and show them in Desk Labs" : "Set this wallpaper across all monitors";
+        PreviewButton.Visibility = Room ? Visibility.Collapsed : Visibility.Visible;
+        if (Mons != before) { sel = hover = null; FitView(); }
         Redraw();
     }
 
@@ -256,6 +267,18 @@ public partial class WallpapersWindow : Window
         RefreshPresets();
         ShowPreset(p);
         return p;
+    }
+
+    void NewRoom_Click(object sender, RoutedEventArgs e)
+    {
+        if (w.FindDeskLabs() is null) { Status.Text = "Desk Labs isn't on this PC, or hasn't run since it learned to work with Display Labs."; return; }
+        var name = Ask("New wallpaper for Desk Labs", "Name");
+        if (string.IsNullOrEmpty(name)) return;
+        var p = w.New(name);
+        p.Room = true;
+        w.Save();
+        RefreshPresets();
+        ShowPreset(p);
     }
 
     void Rename_Click(object sender, RoutedEventArgs e) => Rename();
@@ -331,12 +354,24 @@ public partial class WallpapersWindow : Window
         var chosen = Chosen();
         if (cur is null || chosen.Count == 0) { e.Handled = true; return; }
         var p = cur;
-        string many = chosen.Count > 1 ? $" ({chosen.Count})" : "";
         var m = PresetList.ContextMenu!;
         m.Items.Clear();
         Add(m.Items, "Apply", async () => await ApplyCurrent()).FontWeight = FontWeights.SemiBold;
-        Add(m.Items, "Preview on monitors", async () => await Preview());
+        if (!Room)
+        {
+            Add(m.Items, "Preview on monitors", async () => await Preview());
+            m.Items.Add(new Separator());
+            AddShowing(m, p, chosen.Where(c => c.Room != true).ToList());
+        }
         m.Items.Add(new Separator());
+        Add(m.Items, "Rename…", Rename).InputGestureText = "F2";
+        Add(m.Items, "Delete", DeletePreset).InputGestureText = "Del";
+    }
+
+    /// <summary>When a wallpaper for the monitors shows by itself: slideshow, rules, drift.</summary>
+    void AddShowing(ContextMenu m, Preset p, List<Preset> chosen)
+    {
+        string many = chosen.Count > 1 ? $" ({chosen.Count})" : "";
         bool allShown = chosen.All(c => c.Show == true);
         Add(m.Items, (allShown ? "Remove from slideshow" : "Add to slideshow") + many, () =>
         {
@@ -358,9 +393,6 @@ public partial class WallpapersWindow : Window
         }
         m.Items.Add(desks);
         Add(m.Items, p.Drift == true ? "Stop the slow drift" : "Slow drift (pan and zoom)", () => w.ToggleDrift(p));
-        m.Items.Add(new Separator());
-        Add(m.Items, "Rename…", Rename).InputGestureText = "F2";
-        Add(m.Items, "Delete", DeletePreset).InputGestureText = "Del";
     }
 
     static MenuItem Add(ItemCollection items, string header, Action does)
@@ -531,7 +563,8 @@ public partial class WallpapersWindow : Window
     void Export_Click(object sender, RoutedEventArgs e)
     {
         var m = new ContextMenu { PlacementTarget = ExportButton, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
-        if (layers.Count > 0)
+        if (layers.Count > 0 && Room) Add(m.Items, "Floor and walls, for Desk Labs…", () => _ = ExportRoom());
+        else if (layers.Count > 0)
         {
             Add(m.Items, "Combined image (whole desktop)…", () => _ = ExportCombined());
             Add(m.Items, "One image per monitor…", () => _ = ExportPerMonitor());
@@ -555,10 +588,10 @@ public partial class WallpapersWindow : Window
 
     async Task ExportCombined()
     {
-        var u = Art.Union(w.Mons.Select(m => m.Px.Select(v => (double)v).ToArray()));
+        var u = Art.Union(Mons.Select(m => m.Px.Select(v => (double)v).ToArray()));
         var d = new SaveFileDialog { FileName = $"{SafeName} {u[2]}x{u[3]}.png", DefaultExt = ".png", Filter = "PNG|*.png|JPEG|*.jpg" };
         if (d.ShowDialog(this) != true) return;
-        var (copies, mons, fill, path) = (Copies(), w.Mons.Select(m => m.Copy()).ToList(), Fill, d.FileName);
+        var (copies, mons, fill, path) = (Copies(), Mons.Select(m => m.Copy()).ToList(), Fill, d.FileName);
         bool jpeg = Path.GetExtension(path).ToLowerInvariant() is ".jpg" or ".jpeg";
         await Export($"Exported {path}", () => Art.Compose(copies, mons, fill).Save(path, jpeg));
     }
@@ -568,7 +601,7 @@ public partial class WallpapersWindow : Window
     {
         var d = new OpenFolderDialog { Title = "Export one image per monitor into…" };
         if (d.ShowDialog(this) != true) return;
-        var (copies, mons, fill, folder, name) = (Copies(), w.Mons.Select(m => m.Copy()).OrderBy(m => m.Px[0]).ToList(), Fill, d.FolderName, SafeName);
+        var (copies, mons, fill, folder, name) = (Copies(), Mons.Select(m => m.Copy()).OrderBy(m => m.Px[0]).ToList(), Fill, d.FolderName, SafeName);
         await Export($"Exported {mons.Count} images to {folder}", () =>
         {
             foreach (var m in mons)
@@ -576,9 +609,23 @@ public partial class WallpapersWindow : Window
         });
     }
 
+    /// <summary>The two pictures Desk Labs takes, to choose in its settings or give away.</summary>
+    async Task ExportRoom()
+    {
+        var d = new OpenFolderDialog { Title = "Export the floor and the walls into…" };
+        if (d.ShowDialog(this) != true) return;
+        var (copies, room, fill, to) = (Copies(), Mons.Select(m => m.Copy()).ToList(), Fill, Path.Combine(d.FolderName, SafeName));
+        await Export($"Exported the floor and the walls to {d.FolderName}", () =>
+        {
+            var (floor, walls) = DeskLabs.Cut(copies, room, fill);
+            floor.Save($"{to} - floor {floor.W}x{floor.H}.png");
+            walls.Save($"{to} - walls {walls.W}x{walls.H}.png");
+        });
+    }
+
     async Task ExportTemplate()
     {
-        var mons = w.Mons.Select(m => m.Copy()).ToList();
+        var mons = Mons.Select(m => m.Copy()).ToList();
         var u = Art.Union(mons.Select(m => m.Mm));
         double k = mons.Max(Art.Density);
         var d = new SaveFileDialog { FileName = $"Display Labs template {(int)Math.Round(u[2] * k)}x{(int)Math.Round(u[3] * k)}.png", DefaultExt = ".png", Filter = "PNG|*.png" };
@@ -727,7 +774,7 @@ public partial class WallpapersWindow : Window
     {
         var p = e.GetPosition(Board);
         if (p.X < 0 || p.Y < 0 || p.X > Board.ActualWidth || p.Y > Board.ActualHeight) return (false, null);
-        return (true, w.Mons.LastOrDefault(m => Inside(p, m.Mm)));
+        return (true, Mons.LastOrDefault(m => Inside(p, m.Mm)));
     }
 
     void Window_Drop(object sender, DragEventArgs e)
@@ -742,7 +789,7 @@ public partial class WallpapersWindow : Window
     {
         if (paths.Count == 0 || (cur is null && NewPreset(Path.GetFileNameWithoutExtension(paths[0])) is null)) return;
         Checkpoint();
-        var leftToRight = w.Mons.OrderBy(m => m.Px[0]).ToList();
+        var leftToRight = Mons.OrderBy(m => m.Px[0]).ToList();
         for (int i = 0; i < paths.Count; i++)
         {
             Layer L;
@@ -750,7 +797,7 @@ public partial class WallpapersWindow : Window
             catch (Exception e) when (Pix.Unreadable(e)) { Status.Text = $"Could not open {paths[i]}: {e.Message}"; continue; }
             if (paths.Count > 1) Art.Cover(L, leftToRight[i % leftToRight.Count].Mm);
             else if ((target ?? sel) is { } m) Art.Cover(L, m.Mm);
-            else Art.AutoFit(L, w.Mons);
+            else Art.AutoFit(L, Mons);
             layers.Add(L);
             active = L;
         }
@@ -776,7 +823,7 @@ public partial class WallpapersWindow : Window
         if (active is null) return;
         Checkpoint();
         if (sel is not null) Art.Cover(active, sel.Mm);
-        else Art.AutoFit(active, w.Mons);
+        else Art.AutoFit(active, Mons);
         Redraw();
         Store();
     }
@@ -796,7 +843,7 @@ public partial class WallpapersWindow : Window
     void Split_Click(object sender, RoutedEventArgs e)
     {
         if (active is null) return;
-        var pieces = Art.Split(active, w.Mons);
+        var pieces = Art.Split(active, Mons);
         if (pieces.Count == 1)
         {
             Status.Text = active.Angle != 0 ? "Set the angle back to 0° before splitting." : "The selected image doesn't cross a seam between monitors.";
@@ -873,7 +920,7 @@ public partial class WallpapersWindow : Window
     // ===== Undo / redo: snapshots of the layout =====
 
     Snap Snapshot() => new([.. layers], layers.Select(L => ((double[])L.Place.Clone(), L.Rot, L.Flip, L.Crop, L.Angle, new Dictionary<string, double>(L.Adj))).ToList(),
-                           w.Mons.Select(m => (double[])m.Mm.Clone()).ToList());
+                           Mons.Select(m => (double[])m.Mm.Clone()).ToList());
 
     void Checkpoint(Snap? snap = null)
     {
@@ -900,7 +947,7 @@ public partial class WallpapersWindow : Window
             L.Place = (double[])place.Clone();
             L.Adj = new(adj);
         }
-        for (int i = 0; i < Math.Min(w.Mons.Count, s.Mms.Count); i++) s.Mms[i].CopyTo(w.Mons[i].Mm, 0);
+        for (int i = 0; i < Math.Min(Mons.Count, s.Mms.Count); i++) s.Mms[i].CopyTo(Mons[i].Mm, 0);
         if (active is null || !layers.Contains(active)) active = layers.LastOrDefault();
         Redraw();
         Store();
@@ -996,8 +1043,8 @@ public partial class WallpapersWindow : Window
         if (e.ChangedButton == MouseButton.Middle) StartPan(p);
         else if (e.ChangedButton == MouseButton.Right)
         {
-            sel = w.Mons.LastOrDefault(m => Inside(p, m.Mm));
-            StartDrag(p, sel?.Mm);
+            sel = Mons.LastOrDefault(m => Inside(p, m.Mm));
+            StartDrag(p, Room ? null : sel?.Mm);   // the room's floor and walls stay where they are
         }
         else if (e.ChangedButton == MouseButton.Left)
         {
@@ -1046,7 +1093,7 @@ public partial class WallpapersWindow : Window
             t[1] = y0 + (p.Y - start.Y) / view.K;
             if (!noSnap)
             {
-                bool isMonitor = w.Mons.Any(m => m.Mm == t);
+                bool isMonitor = Mons.Any(m => m.Mm == t);
                 var (dx, dy) = SnapRect(isMonitor ? t : Art.LayerRect(active!), t);
                 t[0] += dx;
                 t[1] += dy;
@@ -1116,7 +1163,7 @@ public partial class WallpapersWindow : Window
         (double, double)? d = e.Key switch { Key.Left => (-1, 0), Key.Right => (1, 0), Key.Up => (0, -1), Key.Down => (0, 1), _ => null };
         if (d is var (dx, dy))
         {
-            if (sel is not null)
+            if (sel is not null && !Room)
             {
                 CheckpointBurst();
                 sel.Mm[0] += dx;
@@ -1132,8 +1179,8 @@ public partial class WallpapersWindow : Window
 
     void EditSize(Point p)
     {
-        var m = w.Mons.FirstOrDefault(m => Inside(p, m.Mm));
-        if (m is null) return;
+        var m = Mons.FirstOrDefault(m => Inside(p, m.Mm));
+        if (m is null || Room) return;
         var txt = Ask("Physical size", "Visible screen area in mm, width x height", $"{m.Mm[2]:0}x{m.Mm[3]:0}");
         var parts = txt?.ToLowerInvariant().Replace('×', 'x').Split('x');
         if (parts is not { Length: 2 } || !double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var mw)
@@ -1149,7 +1196,7 @@ public partial class WallpapersWindow : Window
 
     List<HashSet<double>> SnapLines(double[]? exclude = null)
     {
-        var rects = w.Mons.Where(m => m.Mm != exclude).Select(m => m.Mm).ToList();
+        var rects = Mons.Where(m => m.Mm != exclude).Select(m => m.Mm).ToList();
         if (rects.Count > 0) rects.Add(Art.Union(rects));
         return [.. new[] { 0, 1 }.Select(a => rects.SelectMany(r => new[] { r[a], r[a] + r[a + 2] * 0.5, r[a] + r[a + 2] }).ToHashSet())];
     }
@@ -1205,8 +1252,8 @@ public partial class WallpapersWindow : Window
 
     void FitView()
     {
-        if (Board.ActualWidth < 2 || w.Mons.Count == 0) return;
-        view = Art.FitView(w.Mons.Select(m => m.Mm), Board.ActualWidth, Board.ActualHeight);
+        if (Board.ActualWidth < 2 || Mons.Count == 0) return;
+        view = Art.FitView(Mons.Select(m => m.Mm), Board.ActualWidth, Board.ActualHeight);
         fitK = view.K;
         Redraw();
     }
@@ -1241,7 +1288,7 @@ public partial class WallpapersWindow : Window
     void Draw(DrawingContext dc)
     {
         double W = Board.ActualWidth, H = Board.ActualHeight;
-        if (W < 2 || H < 2 || w.Mons.Count == 0) return;
+        if (W < 2 || H < 2 || Mons.Count == 0) return;
         SyncAdj();
         var dpi = VisualTreeHelper.GetDpi(this);
         int pw = Math.Max((int)Math.Round(W * dpi.DpiScaleX), 1), ph = Math.Max((int)Math.Round(H * dpi.DpiScaleY), 1);
@@ -1250,13 +1297,13 @@ public partial class WallpapersWindow : Window
         foreach (var L in layers)
             key.Append(FormattableString.Invariant(
                 $"|{RuntimeHelpers(L)},{string.Join(",", L.Place)},{L.Angle},{L.Rough},{L.Rot},{L.Flip},{string.Join(",", L.Crop ?? [])},{string.Join(",", L.Adj.OrderBy(a => a.Key))},{L.Rotated?.Angle == L.Angle}"));
-        foreach (var m in w.Mons) key.Append('|').Append(string.Join(",", m.Mm.Select(v => v.ToString(CultureInfo.InvariantCulture))));
+        foreach (var m in Mons) key.Append('|').Append(string.Join(",", m.Mm.Select(v => v.ToString(CultureInfo.InvariantCulture))));
         string k = key.ToString();
         if (k != frameKey || frame is null)
         {
             frameKey = k;
             var pv = (view.X, view.Y, view.K * pw / W);
-            frame = Art.PreviewImage(layers, w.Mons, pv, pw, ph, step: Step, fill: Fill, fast: fast).ToBitmapSource();
+            frame = Art.PreviewImage(layers, Mons, pv, pw, ph, step: Step, fill: Fill, fast: fast).ToBitmapSource();
         }
         dc.DrawImage(frame, new Rect(0, 0, W, H));
         if (layers.Any(L => L.Angle != 0 && L.Rotating == L.Angle && L.Rotated?.Angle != L.Angle) && !rotatingTimer.IsEnabled)
@@ -1271,7 +1318,7 @@ public partial class WallpapersWindow : Window
             dc.DrawRectangle(null, ActiveHalo, r);
             dc.DrawRectangle(null, ActivePen, r);
         }
-        foreach (var m in w.Mons)
+        foreach (var m in Mons)
         {
             var b = BoxOf(m.Mm);
             double cx = (b.Left + b.Right) / 2, cy = (b.Top + b.Bottom) / 2;   // centre cross
@@ -1279,17 +1326,26 @@ public partial class WallpapersWindow : Window
             dc.DrawLine(CrossPen, new Point(b.Left, cy), new Point(b.Right, cy));
             if (m == hover) dc.DrawRectangle(null, DropPen, b);   // target of a drag from the list
             dc.DrawRectangle(null, m == sel ? SelectedPen : MonitorPen, b);
-            var t = Text($"{m.Name}   {m.Px[2]} × {m.Px[3]} px   {m.Mm[2]:0} × {m.Mm[3]:0} mm", 12, Ink);
+            var t = Text($"{m.Name}   {m.Px[2]} × {m.Px[3]} px" + (Room ? "" : $"   {m.Mm[2]:0} × {m.Mm[3]:0} mm"), 12, Ink);
             var at = new Point(b.Left + 14, b.Top + 12);
             Label(dc, t, at, LabelBack);
             double soft = Art.Softness(layers, m);
             if (soft > 1.3)   // the image has fewer pixels than this screen shows there
                 Label(dc, Text($"Image enlarged {soft:0.0}× here: will look soft", 12, PinkBrush, bold: true), new Point(at.X, at.Y + t.Height + 10), LabelBack);
         }
+        if (Room && w.B.DeskLabs is { } shape)
+            foreach (var m in Mons)
+                if (DeskLabs.Edge(shape, m) is var (at, says))
+                {
+                    double y = (m.Mm[1] + at - view.Y) * view.K, x = (m.Mm[0] + m.Mm[2] - view.X) * view.K;
+                    dc.DrawLine(ActivePen, new Point((m.Mm[0] - view.X) * view.K, y), new Point(x, y));
+                    var t = Text(says, 12, Ink);
+                    Label(dc, t, new Point(x - t.Width - 14, y + 7), LabelBack);
+                }
         if (layers.Count == 0)
         {
-            var u = BoxOf(Art.Union(w.Mons.Select(m => m.Mm)));
-            var t = Text(cur is null ? "Make a wallpaper (+ above the list), then drag an image onto a monitor" : "Drag an image from the list onto a monitor", 15, Muted);
+            var u = BoxOf(Art.Union(Mons.Select(m => m.Mm)));
+            var t = Text(cur is null ? "Make a wallpaper (+ above the list), then drag an image onto a monitor" : Room ? "Drag an image from the list onto the floor or a wall, or beside them for the whole room" : "Drag an image from the list onto a monitor", 15, Muted);
             dc.DrawText(t, new Point((u.Left + u.Right - t.Width) / 2, Math.Min(u.Bottom + 22, H - t.Height - 8)));
         }
         foreach (var (a, v) in guides)
@@ -1301,8 +1357,8 @@ public partial class WallpapersWindow : Window
             foreach (var c in Corners()) dc.DrawRectangle(Brushes.White, HandlePen, new Rect(c.X - 5, c.Y - 5, 10, 10));
         if (Loupe.IsChecked == true)
         {
-            var u = Art.Union(w.Mons.Select(m => m.Mm));
-            var got = Art.SeamLoupe(layers, w.Mons, Fill, mouseMm ?? (u[0] + u[2] / 2, u[1] + u[3] / 2));
+            var u = Art.Union(Mons.Select(m => m.Mm));
+            var got = Art.SeamLoupe(layers, Mons, Fill, mouseMm ?? (u[0] + u[2] / 2, u[1] + u[3] / 2));
             if (got is var (img, m1, m2))
             {
                 double iw = img.W / dpi.DpiScaleX, ih = img.H / dpi.DpiScaleY;   // the loupe's pixels one for one

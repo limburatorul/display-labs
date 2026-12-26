@@ -12,6 +12,11 @@ Two tools for Windows PCs with more than one monitor:
   Display Labs 1.1 it is part of Display Labs (`src/DisplayLabs/Wallpapers`), and Spanwyse's wallpapers and
   settings move over on the first start. Spanwyse's Python source is in this repository's history.
 
+- **Wallpapers for Desk Labs.** When Desk Labs, the 3D desktop, is installed, the box button above the list makes a
+  wallpaper for its room: the floor and the three walls are laid out unfolded, at the measures Desk Labs gives for this
+  screen, and **Apply to Desk Labs** cuts the two pictures it needs and shows them there. The slideshow, the rules and
+  the drift are for the monitors' wallpapers only.
+
 Free, MIT, Windows 10 and 11. No account and no telemetry. Over the network Display Labs only asks GitHub
 whether there is a newer version, 3 seconds after start and every hour; untick *Check for updates* to stop
 it. A new version is downloaded by itself, checked against the size and SHA-256 GitHub publishes, and then offered:

@@ -223,6 +223,35 @@ Check(loupe is var (lp, a1, a2) && a1 == mons[0] && a2 == mons[1] && new[] { lp.
       && l0 >= 0 && l1 >= 0 && Math.Abs(l0 - l1) < 4 && Art.SeamLoupe([line], mons.Take(1).ToList(), "#000000", (100, 100)) is null,
     "wallpapers: in the seam loupe the line meets");
 
+// ===== Desk Labs's room =====
+var shape = new RoomShape { Screen = [3840, 2160], Width = 37.2, Depth = 20, Wall = 12, Seen = 8.3 };
+var room = DeskLabs.Surfaces(shape);
+var (floorMon, leftMon, backMon, rightMon) = (room[0], room[1], room[2], room[3]);
+Check(floorMon.Px[2] == 3840 && floorMon.Px[3] == 2160 && leftMon.Px[2] + backMon.Px[2] + rightMon.Px[2] is > 7900 and <= 8192
+      && leftMon.Px[0] == 0 && backMon.Px[0] == leftMon.Px[2] && rightMon.Px[0] == backMon.Px[0] + backMon.Px[2] && leftMon.Mm[0] + leftMon.Mm[2] == backMon.Mm[0]
+      && Math.Abs((rightMon.Px[0] + rightMon.Px[2]) / (double)rightMon.Px[3] - (37.2 + 40) / 12) < 0.01,
+    "Desk Labs: the floor has the screen's pixels, the walls make one strip of the room's shape");
+var slope = new Pix(1544, 658, false);   // brightness rises by one level every 8 px across and down: any jump at a corner shows
+for (int yy = 0; yy < slope.H; yy++) for (int xx = 0; xx < slope.W; xx++) { byte v = (byte)((xx + yy) / 9); slope[xx, yy] = (v, v, v, 255); }
+var all = Img(slope);
+Art.AutoFit(all, room);
+var (cutFloor, cutWalls) = DeskLabs.Cut([all], room, "#000000");
+bool even = new[] { backMon.Px[0], rightMon.Px[0] }.All(x => Enumerable.Range(0, cutWalls.H).All(yy => Math.Abs(cutWalls[x - 1, yy].R - cutWalls[x, yy].R) <= 1));
+even &= Enumerable.Range(0, 100).All(n => Math.Abs(cutFloor[n * 38, 0].R - cutWalls[backMon.Px[0] + (int)(n * 38 * (backMon.Px[2] / 3840.0)), cutWalls.H - 1].R) <= 1);
+Check(even, "Desk Labs: a picture over the whole room goes on from wall to wall and from wall to floor");
+Check(DeskLabs.Usable(shape) && !DeskLabs.Usable(null) && !DeskLabs.Usable(new()) && !DeskLabs.Usable(new() { Screen = [3840, 2160], Width = 1e9, Depth = 20, Wall = 12 })
+      && !DeskLabs.Usable(new() { Screen = [3840], Width = 37, Depth = 20, Wall = 12 }), "Desk Labs: a card with impossible measures is refused");
+string cardFile = Path.GetTempFileName(), exeFile = Path.Combine(Directory.CreateTempSubdirectory().FullName, "DeskLabs.exe");
+string CardText(string exe, string measures = "\"screen\":[3840,2160],\"width\":37.2,\"depth\":20,\"wall\":12,\"seen\":8.3") =>
+    $$"""{"exe":{{System.Text.Json.JsonSerializer.Serialize(exe)}},"commands":{"wallpaper":["--floor","{floor}","--walls","{walls}"]},"room":{ {{measures}} } }""";
+DeskLabs.Card? CardOf(string text) { File.WriteAllText(cardFile, text); return DeskLabs.Read(cardFile); }
+File.WriteAllText(exeFile, "");
+Check(CardOf(CardText(exeFile)) is { Room.Width: 37.2, Command.Length: 4 }, "Desk Labs: its card is read");
+Check(CardOf(CardText(exeFile + ".gone")) is null && CardOf(CardText(cardFile)) is null && CardOf(CardText(exeFile, "\"width\":\"x\"")) is null && CardOf("{}") is null && CardOf("[") is null
+      && CardOf("[]") is null && CardOf("{\"exe\":3}") is null && DeskLabs.Read(cardFile + ".none") is null, "Desk Labs: no app, another program or a damaged card: refused");
+File.Delete(cardFile);
+Directory.Delete(Path.GetDirectoryName(exeFile)!, true);
+
 if (args.Contains("--quick"))
 {
     Console.WriteLine(failures == 0 ? "All good." : $"{failures} failed.");

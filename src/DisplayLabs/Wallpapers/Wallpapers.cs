@@ -48,6 +48,7 @@ public sealed class Preset
     public bool? Drift { get; set; }
     public string? Daily { get; set; }    // bing / wallhaven / wikimedia: a picture of the day
     public string? Day { get; set; }      // the day of the picture it has
+    public bool? Room { get; set; }       // for Desk Labs's room, not for the monitors
     [JsonExtensionData] public Dictionary<string, JsonElement>? Extra { get; set; }
 
     [JsonIgnore] public string FillOrBlack => Fill ?? "#000000";
@@ -65,6 +66,7 @@ public sealed class Book
     public SlideshowOptions Rotate { get; set; } = new();
     public GridOptions Grid { get; set; } = new();
     public ApplyOptions Options { get; set; } = new();
+    public RoomShape? DeskLabs { get; set; }   // its room as last seen: its wallpapers can be edited while it isn't here
 
     public sealed class SlideshowOptions { public bool On { get; set; } public double Min { get; set; } = 30; public string Mode { get; set; } = "In order"; public string Unit { get; set; } = "min"; }
     public sealed class GridOptions { public double Step { get; set; } = 10; public bool Snap { get; set; } }
@@ -83,6 +85,7 @@ public sealed class Wallpapers
     static readonly string Config = Path.Combine(Data, "wallpapers.json");
     public static readonly string Applied = Path.Combine(Data, "applied");   // the per-monitor pictures Windows is showing
     public static readonly string Thumbs = Path.Combine(Data, "thumbs");
+    static readonly string DeskLabsCard = Path.Combine(Labs, "apps", "desklabs.json"), DeskLabsDir = Path.Combine(Data, "desklabs");
     static readonly string DailyDir = Path.Combine(Data, "daily");
     static readonly string OldData = Path.Combine(Labs, "Spanwyse");          // where Spanwyse kept all this
 
@@ -149,6 +152,8 @@ public sealed class Wallpapers
         Mons = WinBits.DetectMonitors();
         Sig = WinBits.Signature(Mons);
         LoadProfile();
+        if (!DeskLabs.Usable(B.DeskLabs)) B.DeskLabs = null;
+        FindDeskLabs();
         desktop = WinBits.VirtualDesktops().Current;
 
         slideshow.Tick += (_, _) => { slideshow.Stop(); Rotate(); };
@@ -280,6 +285,7 @@ public sealed class Wallpapers
         var r = p.When;
         return string.Join("  ·  ", new[]
         {
+            p.Room == true ? "for Desk Labs" : "",
             p.Daily is { } d ? $"new every day from {char.ToUpperInvariant(d[0])}{d[1..]}" : "",
             p.Show == true ? "▶ slideshow" : "",
             p.Time is { } t ? $"from {t}" : "",
@@ -310,14 +316,59 @@ public sealed class Wallpapers
 
     public void SetThumb(Preset p, IList<Layer> layers)
     {
-        var view = Art.FitView(Mons.Select(m => m.Mm), 176, 100);
+        var mons = MonsOf(p);
+        var view = Art.FitView(mons.Select(m => m.Mm), 176, 100);
         try
         {
             Directory.CreateDirectory(Thumbs);
-            Art.PreviewImage(layers, Mons, view, 176, 100, paper: false, fill: p.FillOrBlack).Save(ThumbPath(p.Id));
+            Art.PreviewImage(layers, mons, view, 176, 100, paper: false, fill: p.FillOrBlack).Save(ThumbPath(p.Id));
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return; }
         Changed?.Invoke();
+    }
+
+    // ===== Desk Labs =====
+
+    List<Mon> room = [];
+
+    /// <summary>Desk Labs's card, read again: its room may have changed since (another resolution, a taskbar of another height). Null when it isn't installed.</summary>
+    public DeskLabs.Card? FindDeskLabs()
+    {
+        var card = DeskLabs.Read(DeskLabsCard);
+        if (card is not null) B.DeskLabs = card.Room;
+        if (B.DeskLabs is { } shape && DeskLabs.Surfaces(shape) is var now && !(room.Count == now.Count && room.Zip(now).All(t => t.First.Mm.SequenceEqual(t.Second.Mm) && t.First.Px.SequenceEqual(t.Second.Px))))
+            room = now;
+        return card;
+    }
+
+    /// <summary>What this wallpaper is laid out on: the monitors, or Desk Labs's floor and walls.</summary>
+    public List<Mon> MonsOf(Preset? p) => p?.Room == true && room.Count > 0 ? room : Mons;
+
+    async Task ApplyToDeskLabs(Preset p, IList<Layer> layers)
+    {
+        if (applying) { Said?.Invoke("Still applying the previous wallpaper…"); return; }
+        if (FindDeskLabs() is not { } card) { Said?.Invoke("Desk Labs isn't on this PC: export the two pictures instead (Export ▾)."); return; }
+        applying = true;
+        try
+        {
+            Said?.Invoke("Cutting the floor and the walls…");
+            var (copies, surfaces, fill) = (layers.Select(L => L.With((double[])L.Place.Clone())).ToList(), room.Select(m => m.Copy()).ToList(), p.FillOrBlack);
+            string floor = Path.Combine(DeskLabsDir, "floor.png"), walls = Path.Combine(DeskLabsDir, "walls.png");
+            try
+            {
+                await Task.Run(() =>
+                {
+                    var cut = DeskLabs.Cut(copies, surfaces, fill);
+                    Directory.CreateDirectory(DeskLabsDir);
+                    cut.Floor.Save(floor);
+                    cut.Walls.Save(walls);
+                });
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Said?.Invoke($"Couldn't write the wallpaper's pictures: {e.Message}"); return; }
+            Save();
+            Said?.Invoke(DeskLabs.Hand(card, floor, walls) is { } wrong ? $"Couldn't start Desk Labs: {wrong}" : $"“{p.Name}” is in Desk Labs now");
+        }
+        finally { applying = false; }
     }
 
     // ===== Applying =====
@@ -335,6 +386,7 @@ public sealed class Wallpapers
     {
         var layers = LayersFor(p);
         if (layers.Count == 0) return;
+        if (p.Room == true) { await ApplyToDeskLabs(p, layers); return; }
         files ??= await ShowOnMonitors(p, layers);
         if (files is null) return;
         CleanApplied(KeepFiles(files));
@@ -429,11 +481,11 @@ public sealed class Wallpapers
 
     // ===== Slideshow and hotkeys =====
 
-    /// <summary>The wallpapers the slideshow and the hotkeys cycle through: the ▶ ones, else all.</summary>
+    /// <summary>The wallpapers the slideshow and the hotkeys cycle through: the ▶ ones, else all (Desk Labs's aren't for the monitors).</summary>
     List<int> Pool()
     {
         var marked = B.Presets.Select((p, i) => (p, i)).Where(t => t.p.Show == true).Select(t => t.i).ToList();
-        return marked.Count > 0 ? marked : Enumerable.Range(0, B.Presets.Count).ToList();
+        return marked.Count > 0 ? marked : Enumerable.Range(0, B.Presets.Count).Where(i => B.Presets[i].Room != true).ToList();
     }
 
     public async Task Step(int d)
